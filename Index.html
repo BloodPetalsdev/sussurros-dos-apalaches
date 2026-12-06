@@ -1,0 +1,2723 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sussurros dos Apalaches - PS1 Horror</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=VT323&display=swap');
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            background-color: #050607;
+            color: #d8dfd7;
+            font-family: 'VT323', monospace;
+            overflow: hidden;
+        }
+
+        /* Canvas PS1 de baixa resolução esticado com renderização pixelada */
+        #game-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            image-rendering: -moz-crisp-edges;
+            image-rendering: -webkit-crisp-edges;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+            z-index: 1;
+        }
+
+        /* Efeito CRT / Scanlines & Vinheta */
+        #crt-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 5;
+            background:
+                linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.34) 50%),
+                radial-gradient(circle, rgba(0, 0, 0, 0) 54%, rgba(0, 0, 0, 0.88) 100%);
+            background-size: 100% 4px, 100% 100%;
+        }
+
+        /* Frestas de madeira/metal quando escondido */
+        #hiding-slats {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 6;
+            background: repeating-linear-gradient(
+                90deg,
+                rgba(5, 4, 3, 0.97) 0px,
+                rgba(5, 4, 3, 0.97) 44px,
+                rgba(0, 0, 0, 0.14) 44px,
+                rgba(0, 0, 0, 0.14) 56px
+            );
+            box-shadow: inset 0 0 95px #000;
+        }
+
+        /* Efeito de Estática de Perigo */
+        #static-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 4;
+            opacity: 0;
+            background-image: repeating-radial-gradient(#000 0 0.0001%, #fff 0 0.0002%);
+            background-size: 120px 120px;
+            mix-blend-mode: screen;
+            transition: opacity 0.12s;
+        }
+
+        /* Aviso rotativo para modo Portrait em dispositivos móveis */
+        #portrait-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(5, 7, 6, 0.96);
+            z-index: 90;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 24px;
+            color: #e4eae3;
+        }
+
+        .rotate-phone-icon {
+            font-size: 4.5rem;
+            color: #d4af37;
+            margin-bottom: 16px;
+            animation: rotateDevice 2.2s infinite ease-in-out;
+        }
+
+        @keyframes rotateDevice {
+            0%, 20% { transform: rotate(0deg); }
+            50%, 80% { transform: rotate(-90deg); }
+            100% { transform: rotate(0deg); }
+        }
+
+        @media (orientation: portrait) and (max-width: 900px) {
+            #portrait-overlay {
+                display: flex;
+            }
+        }
+
+        /* HUD Minimalista PS1 */
+        #hud {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .hud-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding: 12px 18px;
+            text-shadow: 2px 2px 0px #000;
+        }
+
+        .hud-panel {
+            background: rgba(10, 13, 11, 0.74);
+            border: 2px solid #4a544a;
+            padding: 6px 12px;
+            border-radius: 3px;
+        }
+
+        .hud-title {
+            font-size: 1.3rem;
+            color: #d4dcd3;
+            letter-spacing: 1px;
+        }
+
+        .bar-container {
+            width: 122px;
+            height: 10px;
+            background: #181a18;
+            border: 1px solid #666;
+            margin-top: 3px;
+            position: relative;
+        }
+
+        .bar-fill {
+            height: 100%;
+            transition: width 0.1s linear;
+        }
+
+        #battery-fill {
+            width: 100%;
+            background: #d4af37;
+        }
+
+        #stamina-fill {
+            width: 100%;
+            background: #5b8c5a;
+        }
+
+        /* Indicador de Visibilidade (Olho PS1) + Botões Rápidos */
+        #stealth-indicator {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: rgba(10, 12, 10, 0.74);
+            border: 2px solid #4a544a;
+            padding: 5px 14px;
+            border-radius: 3px;
+            pointer-events: auto;
+        }
+
+        .eye-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        #visibility-eye {
+            width: 28px;
+            height: 18px;
+        }
+
+        #stealth-status-text {
+            font-size: 1.15rem;
+            letter-spacing: 1px;
+            color: #98b897;
+        }
+
+        .hud-mini-btns {
+            display: flex;
+            gap: 8px;
+            margin-top: 4px;
+        }
+
+        .mini-btn {
+            background: #1d241d;
+            border: 1px solid #6a786a;
+            color: #cfd8cf;
+            font-family: 'VT323', monospace;
+            font-size: 0.95rem;
+            padding: 2px 8px;
+            border-radius: 2px;
+            cursor: pointer;
+        }
+
+        /* Mira central sutil */
+        #crosshair {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            width: 5px;
+            height: 5px;
+            background: rgba(255, 255, 255, 0.45);
+            transform: translate(-50%, -50%);
+            border-radius: 50%;
+            pointer-events: none;
+        }
+
+        /* Legendas / Diário de Campo na parte inferior */
+        #subtitle-box {
+            position: fixed;
+            bottom: 22%;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80%;
+            max-width: 600px;
+            text-align: center;
+            font-size: 1.35rem;
+            color: #f0eedc;
+            text-shadow: 2px 2px 0 #000, -1px -1px 0 #000;
+            background: rgba(0, 0, 0, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            padding: 7px 14px;
+            border-radius: 4px;
+            opacity: 0;
+            transition: opacity 0.25s ease;
+            pointer-events: none;
+        }
+
+        /* Controles Mobile Touch */
+        #touch-controls {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 15;
+            pointer-events: none;
+        }
+
+        /* Área de arraste da câmera (metade direita) */
+        #look-zone {
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 56%;
+            height: 100%;
+            pointer-events: auto;
+        }
+
+        /* Joystick Virtual (canto inferior esquerdo) */
+        #joystick-zone {
+            position: absolute;
+            bottom: 20px;
+            left: 24px;
+            width: 124px;
+            height: 124px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 2px solid rgba(255, 255, 255, 0.28);
+            border-radius: 50%;
+            pointer-events: auto;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #joystick-knob {
+            width: 48px;
+            height: 48px;
+            background: rgba(210, 220, 210, 0.45);
+            border: 2px solid #fff;
+            border-radius: 50%;
+            transform: translate(0px, 0px);
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.85);
+        }
+
+        /* Botões de Ação (lado direito inferior) */
+        .action-buttons {
+            position: absolute;
+            bottom: 20px;
+            right: 22px;
+            display: flex;
+            gap: 12px;
+            align-items: flex-end;
+            pointer-events: none;
+        }
+
+        .touch-btn {
+            pointer-events: auto;
+            background: rgba(18, 22, 18, 0.84);
+            border: 2px solid #7a857a;
+            color: #eef2ee;
+            font-family: 'VT323', monospace;
+            font-size: 1.15rem;
+            border-radius: 50%;
+            width: 64px;
+            height: 64px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.85);
+            transition: transform 0.08s, background 0.15s, border-color 0.15s;
+        }
+
+        .touch-btn:active, .touch-btn.active {
+            transform: scale(0.92);
+            background: rgba(65, 88, 65, 0.88);
+            border-color: #d4af37;
+        }
+
+        #btn-interact {
+            width: 78px;
+            height: 78px;
+            border-color: #d4af37;
+            background: rgba(68, 52, 14, 0.94);
+            color: #ffea85;
+            display: none;
+            animation: pulseBtn 1.1s infinite;
+        }
+
+        @keyframes pulseBtn {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.07); }
+        }
+
+        /* Telas de Menu, Pausa, Game Over e Vitória */
+        .screen-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: radial-gradient(circle at center, rgba(15, 20, 17, 0.9) 0%, rgba(4, 5, 5, 0.98) 100%);
+            z-index: 30;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 18px;
+        }
+
+        .game-logo {
+            font-size: clamp(2.2rem, 5.5vw, 3.8rem);
+            color: #d6ddd5;
+            text-shadow: 4px 4px 0px #3a0d0d, -2px -2px 0px #000;
+            letter-spacing: 3px;
+            margin-bottom: 6px;
+            line-height: 1;
+        }
+
+        .game-subtitle {
+            font-size: clamp(1.05rem, 2.3vw, 1.4rem);
+            color: #95a194;
+            max-width: 650px;
+            margin-bottom: 18px;
+            line-height: 1.3;
+        }
+
+        .ps1-btn {
+            background: #1d241d;
+            color: #e4eae3;
+            border: 3px solid #6c7a6b;
+            padding: 10px 28px;
+            font-family: 'VT323', monospace;
+            font-size: 1.55rem;
+            cursor: pointer;
+            letter-spacing: 2px;
+            box-shadow: 4px 4px 0px #000;
+            margin: 6px;
+            transition: all 0.15s;
+        }
+
+        .ps1-btn:hover, .ps1-btn:active {
+            background: #364436;
+            border-color: #d4af37;
+            color: #fff;
+            transform: translate(-2px, -2px);
+            box-shadow: 6px 6px 0px #000;
+        }
+
+        .controls-hint {
+            margin-top: 14px;
+            font-size: 1.05rem;
+            color: #828e81;
+            max-width: 640px;
+            line-height: 1.35;
+        }
+
+        /* Tela de Jumpscare */
+        #jumpscare-screen {
+            display: none;
+            background: #090000;
+            z-index: 40;
+        }
+
+        #jumpscare-face {
+            width: 210px;
+            height: 210px;
+            margin-bottom: 12px;
+            animation: shakeHard 0.08s infinite;
+        }
+
+        @keyframes shakeHard {
+            0% { transform: translate(4px, -4px) scale(1.05); }
+            25% { transform: translate(-5px, 3px) scale(1.1); }
+            50% { transform: translate(3px, 5px) scale(1.02); }
+            75% { transform: translate(-4px, -3px) scale(1.08); }
+            100% { transform: translate(4px, -4px) scale(1.05); }
+        }
+
+        /* Direção de arte do menu / prólogo */
+        .main-menu {
+            overflow:hidden;
+            background:
+              linear-gradient(90deg,rgba(3,7,6,.97) 0%,rgba(5,10,8,.84) 48%,rgba(3,6,5,.94) 100%),
+              radial-gradient(ellipse at 72% 48%,rgba(91,111,91,.18),transparent 48%);
+            text-align:left;
+            align-items:stretch;
+            justify-content:space-between;
+            padding:clamp(22px,5vw,64px) clamp(24px,8vw,110px) 22px;
+        }
+        .main-menu:before,.intro-screen:before {
+            content:"";position:absolute;inset:0;pointer-events:none;opacity:.2;
+            background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(210,225,210,.08) 4px);
+        }
+        .menu-grain {position:absolute;inset:-30%;opacity:.12;pointer-events:none;
+            background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.45'/%3E%3C/svg%3E");
+            animation:grainShift .25s steps(2) infinite;}
+        @keyframes grainShift{0%{transform:translate(0,0)}50%{transform:translate(2%,-1%)}100%{transform:translate(-1%,2%)}}
+        .menu-kicker,.menu-footer,.note-label,.intro-date,.intro-chapter,.intro-bottom {font-size:clamp(.85rem,1.5vw,1.08rem);letter-spacing:2px;color:#8d9a8b}
+        .menu-kicker{position:relative;border-left:3px solid #9c3932;padding-left:12px}
+        .menu-title-wrap{position:relative;margin:auto 0 24px 4%;max-width:760px}
+        .menu-overline{color:#a34a40;letter-spacing:5px;font-size:clamp(.85rem,1.6vw,1.1rem);margin-bottom:12px}
+        .menu-logo{font-size:clamp(3rem,8vw,7rem);letter-spacing:clamp(2px,.7vw,9px);line-height:.83;margin:0;text-shadow:5px 5px #160907,-2px -2px #000;max-width:900px}
+        .menu-logo span{color:#a9b2a5}
+        .menu-rule{height:2px;width:min(440px,75vw);background:#424b40;margin:24px 0 14px}
+        .menu-rule i{display:block;width:27%;height:2px;background:#a13c35;box-shadow:0 0 12px #a13c35}
+        .menu-tagline{font-size:clamp(1.1rem,2vw,1.5rem);color:#b7bdb2;letter-spacing:1px}
+        .menu-layout{position:relative;display:flex;align-items:flex-end;gap:clamp(30px,8vw,120px);margin-left:4%;margin-bottom:auto}
+        .menu-actions{display:flex;flex-direction:column;align-items:stretch;width:min(310px,62vw);gap:5px}
+        .menu-btn{margin:0;text-align:left;width:100%;font-size:clamp(1.2rem,2vw,1.55rem);padding:9px 16px;background:rgba(15,21,16,.88);border-width:1px 1px 1px 3px;border-color:#465044;box-shadow:3px 3px #000;letter-spacing:1px}
+        .menu-btn.primary{border-left-color:#a74339;color:#f1e9d9;background:rgba(55,24,21,.78)}
+        .menu-side-note{max-width:245px;border-left:1px solid #596456;padding:7px 0 7px 18px;color:#9ba596;margin-bottom:4px}
+        .menu-side-note strong{display:block;color:#d2d4c8;font-size:1.35rem;letter-spacing:2px;margin:7px 0}
+        .menu-side-note p{font-size:1.05rem;line-height:1.25;color:#899487}
+        .rec-dot{display:block;color:#a34a40;font-size:.95rem;letter-spacing:1px;margin-top:13px}
+        .menu-footer{position:relative;display:flex;justify-content:space-between;gap:12px;font-size:.78rem;color:#657064;margin-top:22px}
+        .menu-panel{position:absolute;z-index:3;right:8%;top:50%;transform:translateY(-50%);width:min(390px,84vw);padding:26px;background:rgba(7,12,9,.97);border:1px solid #65715f;box-shadow:0 0 0 5px rgba(0,0,0,.45),0 18px 60px #000}
+        .menu-panel h2{font-size:1.8rem;color:#d9dfd4;letter-spacing:3px;margin-bottom:18px}
+        .panel-close{position:absolute;right:12px;top:8px;background:none;border:0;color:#aeb8a9;font:32px 'VT323';cursor:pointer}
+        .panel-copy{font-size:1.1rem;line-height:1.5;color:#aeb8a9}
+        .panel-option{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid #303b31;padding:12px 0;color:#d4dbd1;font-size:1.1rem}
+        .panel-option button{font:inherit;background:#202a20;color:#e1e8dc;border:1px solid #71806d;padding:5px 12px;cursor:pointer}
+        .intro-screen{background:radial-gradient(ellipse at center,#17201a 0%,#070b08 65%,#020303 100%);justify-content:space-between;padding:clamp(25px,8vw,100px);text-align:left}
+        .intro-date{position:relative;color:#a64a40}
+        .intro-content{position:relative;max-width:760px;margin:auto 0}
+        .intro-chapter{color:#8e9b88;margin-bottom:28px}
+        #intro-text{font-size:clamp(1.5rem,3.4vw,2.7rem);line-height:1.35;color:#e1e2d7;text-shadow:2px 2px #000;min-height:5em;max-width:720px}
+        .intro-bottom{position:relative;display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}
+        .intro-bottom b{color:#a3443b}
+        .intro-bottom .ps1-btn{margin:0}
+        @media(max-width:650px){
+          .main-menu{padding:22px 22px 15px}.menu-title-wrap{margin:55px 0 18px}
+          .menu-logo{font-size:clamp(2.7rem,12vw,4.5rem)}.menu-layout{margin-left:0;gap:12px}
+          .menu-side-note{display:none}.menu-actions{width:min(330px,88vw)}
+          .menu-footer{font-size:.65rem}.menu-panel{right:5%;top:53%}
+        }
+
+    </style>
+</head>
+<body>
+
+    <!-- Alerta Rotativo para Celular na Vertical -->
+    <div id="portrait-overlay">
+        <div class="rotate-phone-icon">📱</div>
+        <h2 class="game-logo" style="font-size: 2rem; margin-bottom: 10px;">GIRE O CELULAR</h2>
+        <p class="game-subtitle">
+            Este jogo foi projetado para o modo <strong>paisagem (horizontal)</strong>.<br>
+            Gire seu aparelho para liberar os controles e iniciar a gravação.
+        </p>
+    </div>
+
+    <!-- Canvas 3D PS1 -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Efeitos de Pós-processamento retrô -->
+    <div id="static-overlay"></div>
+    <div id="hiding-slats"></div>
+    <div id="crt-overlay"></div>
+
+    <!-- HUD do Jogo -->
+    <div id="hud">
+        <div class="hud-top">
+            <div class="hud-panel">
+                <div class="hud-title">FITAS CASSETE: <span id="tape-count" style="color:#d4af37;">0</span>/5</div>
+                <div style="font-size: 1rem; color: #9aa699;" id="objective-hint">Siga as placas da trilha nos vales</div>
+            </div>
+
+            <!-- Indicador de Visibilidade (Olho) + Botões Rápidos -->
+            <div id="stealth-indicator">
+                <div class="eye-row">
+                    <svg id="visibility-eye" viewBox="0 0 36 22" xmlns="http://www.w3.org/2000/svg">
+                        <path id="eye-outline" d="M2 11 Q18 1 34 11 Q18 21 2 11 Z" fill="#121712" stroke="#8ab889" stroke-width="2.2"/>
+                        <circle id="eye-pupil" cx="18" cy="11" r="4" fill="#8ab889"/>
+                        <line id="eye-closed-line" x1="4" y1="11" x2="32" y2="11" stroke="#6ec97a" stroke-width="2.5" style="display:none;"/>
+                    </svg>
+                    <div id="stealth-status-text">TRILHA SILENCIOSA</div>
+                </div>
+                <div class="hud-mini-btns">
+                    <button id="btn-crt-toggle" class="mini-btn">CRT: ON</button>
+                    <button id="btn-pause" class="mini-btn">PAUSA</button>
+                </div>
+            </div>
+
+            <div class="hud-panel" style="text-align: right;">
+                <div style="font-size: 1.05rem; color: #d4af37;">LANTERNA: <span id="battery-text">100%</span></div>
+                <div class="bar-container"><div id="battery-fill" class="bar-fill"></div></div>
+                <div style="font-size: 1.05rem; color: #8ab889; margin-top: 4px;">FÔLEGO</div>
+                <div class="bar-container"><div id="stamina-fill" class="bar-fill"></div></div>
+            </div>
+        </div>
+
+        <div id="crosshair"></div>
+        <div id="subtitle-box"></div>
+
+        <!-- Controles Mobile Touch -->
+        <div id="touch-controls">
+            <div id="look-zone"></div>
+
+            <div id="joystick-zone">
+                <div id="joystick-knob"></div>
+            </div>
+
+            <div class="action-buttons">
+                <button id="btn-interact" class="touch-btn">
+                    <span>[PEGAR]</span>
+                </button>
+                <button id="btn-crouch" class="touch-btn">
+                    <span>AGACHAR</span>
+                    <span style="font-size:0.8rem; color:#888;">OFF</span>
+                </button>
+                <button id="btn-flashlight" class="touch-btn active">
+                    <span>LUZ</span>
+                    <span style="font-size:0.8rem; color:#d4af37;">ON</span>
+                </button>
+                <button id="btn-sprint" class="touch-btn">
+                    <span>CORRER</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Menu principal -->
+    <div id="start-screen" class="screen-overlay main-menu">
+        <div class="menu-grain"></div>
+        <div class="menu-kicker">ARQUIVO 09 // FLORESTA NACIONAL DE MONONGAHELA</div>
+        <div class="menu-title-wrap">
+            <div class="menu-overline">UMA HISTÓRIA DE 1998</div>
+            <h1 class="game-logo menu-logo">SUSSURROS<br><span>DOS APALACHES</span></h1>
+            <div class="menu-rule"><i></i></div>
+            <p class="menu-tagline">“Algumas coisas não querem ser encontradas.”</p>
+        </div>
+        <div class="menu-layout">
+            <div class="menu-actions">
+                <button id="btn-start" class="ps1-btn menu-btn primary">▶ &nbsp; NOVO JOGO</button>
+                <button id="btn-continue" class="ps1-btn menu-btn">CONTINUAR GRAVAÇÃO</button>
+                <button id="btn-options" class="ps1-btn menu-btn">OPÇÕES</button>
+                <button id="btn-controls" class="ps1-btn menu-btn">CONTROLES</button>
+                <button id="btn-credits" class="ps1-btn menu-btn">CRÉDITOS</button>
+            </div>
+            <div class="menu-side-note">
+                <span class="note-label">ÚLTIMO REGISTRO</span>
+                <strong>17 OUT 1998</strong>
+                <p>O sinal de rádio foi perdido nas proximidades do vale. A equipe de busca não retornou.</p>
+                <span class="rec-dot">● SINAL INSTÁVEL</span>
+            </div>
+        </div>
+        <div class="menu-footer"><span>PSX MEMORY CARD // SLOT 1</span><span>© 1998 — MONONGAHELA ARCHIVES</span></div>
+        <div id="menu-panel" class="menu-panel" style="display:none;">
+            <button id="btn-panel-close" class="panel-close">×</button>
+            <h2 id="menu-panel-title">OPÇÕES</h2>
+            <div id="menu-panel-content"></div>
+        </div>
+    </div>
+
+    <!-- Prólogo cinematográfico -->
+    <div id="intro-screen" class="screen-overlay intro-screen" style="display:none;">
+        <div class="intro-date">17 DE OUTUBRO DE 1998 // 23:47</div>
+        <div class="intro-content">
+            <div class="intro-chapter">PRÓLOGO — A ÚLTIMA TRANSMISSÃO</div>
+            <p id="intro-text">A chuva começou antes do anoitecer.</p>
+        </div>
+        <div class="intro-bottom">
+            <span>ARQUIVO DE ÁUDIO RECUPERADO <b>●</b></span>
+            <button id="btn-intro-next" class="ps1-btn">CONTINUAR ▸</button>
+        </div>
+    </div>
+
+    <!-- Tela de Pausa -->
+    <div id="pause-screen" class="screen-overlay" style="display: none;">
+        <h2 class="game-logo">GRAVAÇÃO PAUSADA</h2>
+        <p class="game-subtitle">
+            Dica: O Espreitador só surge após a primeira fita ser coletada. Se ele perseguir você, quebre a linha de visão atrás de colinas ou construções, apague a lanterna e entre em um esconderijo.
+        </p>
+        <div>
+            <button id="btn-resume" class="ps1-btn">CONTINUAR</button>
+            <button id="btn-restart-pause" class="ps1-btn">REINICIAR</button>
+            <button id="btn-back-menu" class="ps1-btn">MENU PRINCIPAL</button>
+        </div>
+    </div>
+
+    <!-- Tela de Game Over / Jumpscare -->
+    <div id="jumpscare-screen" class="screen-overlay">
+        <svg id="jumpscare-face" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+            <path d="M50 30 L20 5 L35 45 L10 35 L42 60 Z" fill="#3b2f26" stroke="#111" stroke-width="3"/>
+            <path d="M150 30 L180 5 L165 45 L190 35 L158 60 Z" fill="#3b2f26" stroke="#111" stroke-width="3"/>
+            <polygon points="65,45 135,45 150,115 120,185 80,185 50,115" fill="#7a746b" stroke="#1c1a17" stroke-width="4"/>
+            <polygon points="72,85 92,95 75,108" fill="#050505"/>
+            <polygon points="128,85 108,95 125,108" fill="#050505"/>
+            <circle cx="81" cy="96" r="5" fill="#ff2a2a"/>
+            <circle cx="119" cy="96" r="5" fill="#ff2a2a"/>
+            <polygon points="82,130 118,130 112,175 88,175" fill="#0a0202"/>
+            <line x1="90" y1="130" x2="92" y2="145" stroke="#d8d2c5" stroke-width="3"/>
+            <line x1="100" y1="130" x2="100" y2="148" stroke="#d8d2c5" stroke-width="3"/>
+            <line x1="110" y1="130" x2="108" y2="145" stroke="#d8d2c5" stroke-width="3"/>
+        </svg>
+        <h2 class="game-logo" style="color: #ff2e2e;">SINAL PERDIDO</h2>
+        <p id="death-reason" class="game-subtitle" style="color: #d4a5a5;">O Espreitador encontrou você na escuridão dos vales.</p>
+        <button id="btn-retry" class="ps1-btn">TENTAR NOVAMENTE</button>
+    </div>
+
+    <!-- Tela de Vitória -->
+    <div id="victory-screen" class="screen-overlay" style="display: none;">
+        <h2 class="game-logo" style="color: #8ab889;">VOCÊ ESCAPOU DOS APALACHES</h2>
+        <p class="game-subtitle">
+            Com todas as 5 fitas em mãos, você alcançou a estrada principal antes do amanhecer. As gravações revelam a verdade oculta nas montanhas... mas o vento entre os pinheiros ainda sussurra o seu nome.
+        </p>
+        <button id="btn-play-again" class="ps1-btn">JOGAR NOVAMENTE</button>
+    </div>
+
+    <script>
+        /**
+         * SUSSURROS DOS APALACHES - PS1 HORROR ENGINE
+         * Estética PS1 (384x256) + Terreno 3D Apalache + Esconderijos + IA Stealth + Spawn após 1ª Fita
+         */
+
+        // ==========================================
+        // 1. SISTEMA DE ÁUDIO PROCEDURAL (WEB AUDIO)
+        // ==========================================
+        class RetroAudio {
+            constructor() {
+                this.ctx = null;
+                this.windGain = null;
+                this.staticGain = null;
+                this.isInitialized = false;
+            }
+
+            init() {
+                if (this.isInitialized) return;
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                this.ctx = new AudioCtx();
+                this.isInitialized = true;
+                this.startAmbience();
+            }
+
+            createNoiseBuffer(type = 'white') {
+                const bufferSize = this.ctx.sampleRate * 2;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const output = buffer.getChannelData(0);
+                let lastOut = 0.0;
+                for (let i = 0; i < bufferSize; i++) {
+                    const white = Math.random() * 2 - 1;
+                    if (type === 'brown') {
+                        output[i] = (lastOut + (0.02 * white)) / 1.02;
+                        lastOut = output[i];
+                        output[i] *= 3.5;
+                    } else {
+                        output[i] = white;
+                    }
+                }
+                return buffer;
+            }
+
+            startAmbience() {
+                // Vento contínuo das montanhas Apalaches
+                const windNoise = this.ctx.createBufferSource();
+                windNoise.buffer = this.createNoiseBuffer('brown');
+                windNoise.loop = true;
+
+                const windFilter = this.ctx.createBiquadFilter();
+                windFilter.type = 'bandpass';
+                windFilter.frequency.value = 250;
+                windFilter.Q.value = 3.5;
+
+                this.windGain = this.ctx.createGain();
+                this.windGain.gain.value = 0.16;
+
+                windNoise.connect(windFilter);
+                windFilter.connect(this.windGain);
+                this.windGain.connect(this.ctx.destination);
+                windNoise.start();
+
+                setInterval(() => {
+                    if (!this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    windFilter.frequency.exponentialRampToValueAtTime(165 + Math.random() * 240, now + 2.5);
+                }, 2600);
+
+                // Estática de rádio (estilo Silent Hill - proporcional à proximidade do monstro)
+                const staticNoise = this.ctx.createBufferSource();
+                staticNoise.buffer = this.createNoiseBuffer('white');
+                staticNoise.loop = true;
+
+                const staticFilter = this.ctx.createBiquadFilter();
+                staticFilter.type = 'highpass';
+                staticFilter.frequency.value = 1450;
+
+                this.staticGain = this.ctx.createGain();
+                this.staticGain.gain.value = 0.0;
+
+                staticNoise.connect(staticFilter);
+                staticFilter.connect(this.staticGain);
+                this.staticGain.connect(this.ctx.destination);
+                staticNoise.start();
+            }
+
+            setDangerLevel(level) {
+                if (!this.staticGain || !this.ctx) return;
+                const targetGain = Math.min(0.24, Math.pow(level, 2) * 0.24);
+                this.staticGain.gain.setTargetAtTime(targetGain, this.ctx.currentTime, 0.12);
+            }
+
+            playFootstep(mode = 'walk') {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = this.createNoiseBuffer('brown');
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.value = mode === 'sprint' ? 540 : (mode === 'crouch' ? 230 : 380);
+
+                const gain = this.ctx.createGain();
+                const vol = mode === 'sprint' ? 0.22 : (mode === 'crouch' ? 0.045 : 0.12);
+                gain.gain.setValueAtTime(vol, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start(now);
+                noise.stop(now + 0.13);
+            }
+
+            playHeartbeat() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                [0, 0.18].forEach((offset, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(idx === 0 ? 62 : 52, now + offset);
+                    osc.frequency.exponentialRampToValueAtTime(28, now + offset + 0.14);
+
+                    gain.gain.setValueAtTime(idx === 0 ? 0.26 : 0.18, now + offset);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.15);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + offset);
+                    osc.stop(now + offset + 0.16);
+                });
+            }
+
+            playClick() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(860, now);
+                osc.frequency.exponentialRampToValueAtTime(175, now + 0.04);
+
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.045);
+            }
+
+            playDoorCreak() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(135, now);
+                osc.frequency.linearRampToValueAtTime(92, now + 0.25);
+
+                gain.gain.setValueAtTime(0.12, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.3);
+            }
+
+            playTapePickup() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                // Chiado de fita cassete + clique mecânico do gravador
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = this.createNoiseBuffer('white');
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.value = 1800;
+
+                const nGain = this.ctx.createGain();
+                nGain.gain.setValueAtTime(0.08, now);
+                nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+
+                noise.connect(filter);
+                filter.connect(nGain);
+                nGain.connect(this.ctx.destination);
+                noise.start(now);
+                noise.stop(now + 0.36);
+
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(340, now);
+                osc.frequency.setValueAtTime(510, now + 0.09);
+                gain.gain.setValueAtTime(0.18, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.26);
+            }
+
+            playDistantRoar() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                // Rugido grave ecoado pelas montanhas quando o Espreitador desperta
+                [55, 62, 110].forEach((freq) => {
+                    const osc = this.ctx.createOscillator();
+                    const filter = this.ctx.createBiquadFilter();
+                    const gain = this.ctx.createGain();
+
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(freq, now);
+                    osc.frequency.exponentialRampToValueAtTime(freq * 0.55, now + 2.4);
+
+                    filter.type = 'lowpass';
+                    filter.frequency.setValueAtTime(320, now);
+                    filter.frequency.linearRampToValueAtTime(120, now + 2.4);
+
+                    gain.gain.setValueAtTime(0.01, now);
+                    gain.gain.linearRampToValueAtTime(0.16, now + 0.35);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 2.5);
+
+                    osc.connect(filter);
+                    filter.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 2.55);
+                });
+            }
+
+            playAlertSound() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(195, now);
+                osc.frequency.exponentialRampToValueAtTime(75, now + 0.55);
+
+                gain.gain.setValueAtTime(0.18, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.62);
+            }
+
+            playMimicWhisper() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(140, now);
+                osc.frequency.linearRampToValueAtTime(95, now + 0.4);
+                osc.frequency.linearRampToValueAtTime(165, now + 0.9);
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.value = 450;
+
+                gain.gain.setValueAtTime(0.01, now);
+                gain.gain.linearRampToValueAtTime(0.11, now + 0.3);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 1.1);
+
+                osc.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 1.15);
+            }
+
+            playJumpscare() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                [110, 117, 233, 466, 880].forEach(freq => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(freq, now);
+                    osc.frequency.linearRampToValueAtTime(freq * 0.65, now + 1.2);
+
+                    gain.gain.setValueAtTime(0.22, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.3);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 1.35);
+                });
+            }
+        }
+
+        const audio = new RetroAudio();
+
+        // ==========================================
+        // 2. GERADOR DE TEXTURAS PIXELADAS (PS1)
+        // ==========================================
+        function createPixelTexture(size, drawFn, repeatX = 1, repeatY = 1) {
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+            drawFn(ctx, size);
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.magFilter = THREE.NearestFilter;
+            tex.minFilter = THREE.NearestFilter;
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(repeatX, repeatY);
+            return tex;
+        }
+
+        // Chão dos Apalaches (Terra, folhas secas de outono, agulhas de pinheiro e musgo)
+        const groundTexture = createPixelTexture(64, (ctx, s) => {
+            ctx.fillStyle = '#1c1812';
+            ctx.fillRect(0, 0, s, s);
+            const colors = ['#261f16', '#14110c', '#332417', '#1a2316', '#3d2b1a', '#222b1b'];
+            for (let i = 0; i < 520; i++) {
+                ctx.fillStyle = colors[Math.floor(Math.random() * colors.length)];
+                ctx.fillRect(Math.floor(Math.random() * s), Math.floor(Math.random() * s), 2, 2);
+            }
+        }, 58, 58);
+
+        // Casca de Pinheiro Escura
+        const barkTexture = createPixelTexture(32, (ctx, s) => {
+            ctx.fillStyle = '#231a13';
+            ctx.fillRect(0, 0, s, s);
+            for (let x = 0; x < s; x += 2) {
+                ctx.fillStyle = x % 4 === 0 ? '#140f0b' : '#30241b';
+                ctx.fillRect(x, 0, 1, s);
+                for (let y = 0; y < s; y += 4) {
+                    if (Math.random() > 0.5) {
+                        ctx.fillStyle = '#0e0b08';
+                        ctx.fillRect(x, y, 2, 3);
+                    }
+                }
+            }
+        }, 1, 4);
+
+        // Casca de Bétula (Branca/Cinza com marcas escuras típica dos Apalaches)
+        const birchTexture = createPixelTexture(32, (ctx, s) => {
+            ctx.fillStyle = '#8c8a82';
+            ctx.fillRect(0, 0, s, s);
+            for (let i = 0; i < 45; i++) {
+                ctx.fillStyle = Math.random() > 0.3 ? '#242320' : '#66645e';
+                ctx.fillRect(Math.floor(Math.random() * s), Math.floor(Math.random() * s), 4 + Math.random() * 5, 2);
+            }
+        }, 1, 4);
+
+        // Folhagem Escura de Pinheiro / Samambaia
+        const foliageTexture = createPixelTexture(32, (ctx, s) => {
+            ctx.fillStyle = '#0f1c11';
+            ctx.fillRect(0, 0, s, s);
+            for (let i = 0; i < 180; i++) {
+                ctx.fillStyle = Math.random() > 0.45 ? '#172b1a' : '#081009';
+                ctx.fillRect(Math.floor(Math.random() * s), Math.floor(Math.random() * s), 2, 2);
+            }
+        }, 2, 2);
+
+        // Troncos de Cabana
+        const logWoodTexture = createPixelTexture(32, (ctx, s) => {
+            ctx.fillStyle = '#3d2c1e';
+            ctx.fillRect(0, 0, s, s);
+            for (let y = 0; y < s; y += 6) {
+                ctx.fillStyle = '#17100a';
+                ctx.fillRect(0, y, s, 1);
+                ctx.fillStyle = '#523b28';
+                ctx.fillRect(0, y + 1, s, 2);
+            }
+        }, 2, 2);
+
+        // Madeira Vermelha Desbotada (Celeiro dos Apalaches)
+        const barnWoodTexture = createPixelTexture(32, (ctx, s) => {
+            ctx.fillStyle = '#4f1e18';
+            ctx.fillRect(0, 0, s, s);
+            for (let x = 0; x < s; x += 4) {
+                ctx.fillStyle = '#260d0a';
+                ctx.fillRect(x, 0, 1, s);
+                ctx.fillStyle = '#632720';
+                ctx.fillRect(x + 1, 0, 1, s);
+            }
+        }, 3, 2);
+
+        // Metal Enferrujado / Trailer
+        const rustTexture = createPixelTexture(32, (ctx, s) => {
+            ctx.fillStyle = '#523022';
+            ctx.fillRect(0, 0, s, s);
+            for (let i = 0; i < 130; i++) {
+                ctx.fillStyle = Math.random() > 0.5 ? '#2e160e' : '#784834';
+                ctx.fillRect(Math.floor(Math.random() * s), Math.floor(Math.random() * s), 3, 2);
+            }
+        }, 2, 2);
+
+        // Rocha de Carvão & Musgo
+        const coalRockTexture = createPixelTexture(32, (ctx, s) => {
+            ctx.fillStyle = '#262829';
+            ctx.fillRect(0, 0, s, s);
+            for (let i = 0; i < 160; i++) {
+                ctx.fillStyle = Math.random() > 0.72 ? '#1e3020' : '#141516';
+                ctx.fillRect(Math.floor(Math.random() * s), Math.floor(Math.random() * s), 2, 2);
+            }
+        }, 2, 2);
+
+        // Feno Dourado Escuro
+        const hayTexture = createPixelTexture(32, (ctx, s) => {
+            ctx.fillStyle = '#6b5828';
+            ctx.fillRect(0, 0, s, s);
+            for (let i = 0; i < 140; i++) {
+                ctx.fillStyle = Math.random() > 0.5 ? '#856e32' : '#473a19';
+                ctx.fillRect(Math.floor(Math.random() * s), Math.floor(Math.random() * s), 4, 1);
+            }
+        }, 2, 2);
+
+        // Banheiro Químico / Abrigo Azul Desbotado
+        const shelterBlueTexture = createPixelTexture(32, (ctx, s) => {
+            ctx.fillStyle = '#1f3a4d';
+            ctx.fillRect(0, 0, s, s);
+            for (let i = 0; i < 90; i++) {
+                ctx.fillStyle = Math.random() > 0.5 ? '#152836' : '#2a4d66';
+                ctx.fillRect(Math.floor(Math.random() * s), Math.floor(Math.random() * s), 2, 3);
+            }
+        }, 1, 2);
+
+        // ==========================================
+        // 3. FUNÇÃO DE RELEVO DOS MONTES APALACHES
+        // ==========================================
+        const MAP_LIMIT = 94;
+
+        function getTerrainHeight(x, z) {
+            let h = Math.sin(x * 0.045) * Math.cos(z * 0.045) * 3.8;
+            h += Math.sin(x * 0.11 + z * 0.08) * 1.1;
+            h += Math.cos(x * 0.02 - z * 0.03) * 2.2;
+
+            // Elevação nas bordas do vale
+            const edgeDist = Math.max(Math.abs(x), Math.abs(z));
+            if (edgeDist > 68) {
+                h += Math.pow((edgeDist - 68) * 0.22, 1.6);
+            }
+
+            // Platôs planos ao redor do início e dos 5 marcos
+            const flatZones = [
+                { x: 0, z: 6, r: 9 },
+                { x: -32, z: -26, r: 11 }, // Cabana
+                { x: 36, z: -30, r: 12 },  // Celeiro
+                { x: -38, z: 34, r: 11 },  // Mina de Carvão
+                { x: 34, z: 36, r: 10 },   // Torre de Vigia
+                { x: 0, z: -56, r: 11 }    // Acampamento Trailer
+            ];
+
+            for (const fz of flatZones) {
+                const d = Math.hypot(x - fz.x, z - fz.z);
+                if (d < fz.r) {
+                    const blend = Math.max(0, (d - fz.r * 0.55) / (fz.r * 0.45));
+                    const smooth = blend * blend * (3 - 2 * blend);
+                    h *= smooth;
+                }
+            }
+
+            return h;
+        }
+
+        // ==========================================
+        // 4. CONFIGURAÇÃO DA CENA 3D (THREE.JS PS1)
+        // ==========================================
+        const canvas = document.getElementById('game-canvas');
+        const renderer = new THREE.WebGLRenderer({
+            canvas: canvas,
+            antialias: false,
+            powerPreference: 'high-performance'
+        });
+        const PS1_WIDTH = 384;
+        const PS1_HEIGHT = 256;
+        renderer.setSize(PS1_WIDTH, PS1_HEIGHT, false);
+        renderer.shadowMap.enabled = false;
+
+        const scene = new THREE.Scene();
+        const FOG_COLOR = 0x0c1114;
+        scene.background = new THREE.Color(FOG_COLOR);
+        scene.fog = new THREE.FogExp2(FOG_COLOR, 0.044);
+
+        const camera = new THREE.PerspectiveCamera(68, PS1_WIDTH / PS1_HEIGHT, 0.1, 56);
+        camera.rotation.order = 'YXZ';
+
+        // Luar frio azulado
+        const ambientLight = new THREE.AmbientLight(0x222d36, 0.58);
+        scene.add(ambientLight);
+
+        const moonLight = new THREE.DirectionalLight(0x3a4d5c, 0.35);
+        moonLight.position.set(30, 60, -20);
+        scene.add(moonLight);
+
+        // Lanterna do Jogador
+        const flashlight = new THREE.SpotLight(0xfff2d6, 2.8, 30, Math.PI / 4.0, 0.45, 1.15);
+        flashlight.position.set(0, 0, 0);
+        const flashlightTarget = new THREE.Object3D();
+        flashlightTarget.position.set(0, 0, -1);
+        camera.add(flashlight);
+        camera.add(flashlightTarget);
+        flashlight.target = flashlightTarget;
+
+        // Aura noturna mínima ao redor dos olhos do jogador
+        const dimAura = new THREE.PointLight(0x2c3842, 0.65, 6.5);
+        camera.add(dimAura);
+        scene.add(camera);
+
+        // Malha do Terreno Montanhoso
+        const groundGeo = new THREE.PlaneGeometry(235, 235, 74, 74);
+        groundGeo.rotateX(-Math.PI / 2);
+        const posAttr = groundGeo.attributes.position;
+        for (let i = 0; i < posAttr.count; i++) {
+            const vx = posAttr.getX(i);
+            const vz = posAttr.getZ(i);
+            posAttr.setY(i, getTerrainHeight(vx, vz));
+        }
+        groundGeo.computeVertexNormals();
+        const groundMat = new THREE.MeshLambertMaterial({ map: groundTexture });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        scene.add(ground);
+
+        // Trilhas sinuosas de terra batida ligando o ponto inicial aos 5 marcos
+        function createDirtPath(points) {
+            const pathMat = new THREE.MeshLambertMaterial({ color: 0x261d14 });
+            for (let i = 0; i < points.length - 1; i++) {
+                const p1 = points[i];
+                const p2 = points[i + 1];
+                const steps = 16;
+                for (let s = 0; s <= steps; s++) {
+                    const t = s / steps;
+                    const px = p1[0] + (p2[0] - p1[0]) * t + Math.sin(t * Math.PI * 2) * 1.4;
+                    const pz = p1[1] + (p2[1] - p1[1]) * t + Math.cos(t * Math.PI * 2) * 1.4;
+                    const py = getTerrainHeight(px, pz);
+
+                    const patch = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.5, 0.12, 6), pathMat);
+                    patch.position.set(px, py + 0.04, pz);
+                    scene.add(patch);
+                }
+            }
+        }
+
+        createDirtPath([[0, 6], [-16, -10], [-32, -26]]); // Início -> Cabana
+        createDirtPath([[0, 6], [18, -12], [36, -30]]);   // Início -> Celeiro
+        createDirtPath([[0, 6], [-19, 20], [-38, 34]]);   // Início -> Mina
+        createDirtPath([[0, 6], [17, 21], [34, 36]]);     // Início -> Torre
+        createDirtPath([[0, 6], [0, -25], [0, -56]]);     // Início -> Acampamento
+
+        // Partículas atmosféricas (neblina / esporos / cinzas flutuando na floresta)
+        const particleCount = 220;
+        const particleGeo = new THREE.BufferGeometry();
+        const particlePositions = new Float32Array(particleCount * 3);
+        for (let i = 0; i < particleCount; i++) {
+            particlePositions[i * 3] = (Math.random() - 0.5) * 60;
+            particlePositions[i * 3 + 1] = Math.random() * 8;
+            particlePositions[i * 3 + 2] = (Math.random() - 0.5) * 60;
+        }
+        particleGeo.setAttribute('position', new THREE.BufferAttribute(particlePositions, 3));
+        const particleMat = new THREE.PointsMaterial({ color: 0x8ea39e, size: 0.12, transparent: true, opacity: 0.45 });
+        const forestParticles = new THREE.Points(particleGeo, particleMat);
+        scene.add(forestParticles);
+
+        // ==========================================
+        // 5. CONSTRUÇÃO DO CENÁRIO APALACHE E ESCONDERIJOS
+        // ==========================================
+        const colliders = [];
+        const collectibles = [];
+        const hidingSpots = [];
+        const bushClusters = [];
+
+        function addCollider(x, z, radius) {
+            colliders.push({ x, z, radius });
+        }
+
+        function addHidingSpot(name, x, z, exitX, exitZ, lookYaw) {
+            const y = getTerrainHeight(x, z);
+            hidingSpots.push({ name, x, y, z, exitX, exitZ, lookYaw });
+        }
+
+        // Pinheiros e Bétulas dos Apalaches
+        function createTree(x, z, scale = 1, isBirch = false) {
+            const y = getTerrainHeight(x, z);
+            const group = new THREE.Group();
+            const trunkGeo = new THREE.CylinderGeometry(0.24 * scale, 0.42 * scale, 6.2 * scale, 5);
+            const trunkMat = new THREE.MeshLambertMaterial({ map: isBirch ? birchTexture : barkTexture });
+            const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+            trunk.position.y = 3.1 * scale;
+            group.add(trunk);
+
+            const leavesMat = new THREE.MeshLambertMaterial({ map: foliageTexture });
+            const tiers = isBirch ? 2 : 3;
+            for (let i = 0; i < tiers; i++) {
+                const coneGeo = new THREE.ConeGeometry((2.3 - i * 0.5) * scale, 3.3 * scale, 5);
+                const cone = new THREE.Mesh(coneGeo, leavesMat);
+                cone.position.y = (4.6 + i * 1.9) * scale;
+                cone.rotation.y = i * 0.8;
+                group.add(cone);
+            }
+
+            group.position.set(x, y - 0.15, z);
+            scene.add(group);
+            addCollider(x, z, 0.5 * scale);
+        }
+
+        // Arbustos densos de Samambaia / Louro-da-Montanha (cobertura furtiva!)
+        function createBush(x, z, scale = 1) {
+            const y = getTerrainHeight(x, z);
+            const group = new THREE.Group();
+            const mat = new THREE.MeshLambertMaterial({ map: foliageTexture });
+            for (let i = 0; i < 4; i++) {
+                const frond = new THREE.Mesh(new THREE.ConeGeometry(0.85 * scale, 1.3 * scale, 4), mat);
+                frond.position.set((Math.random() - 0.5) * 0.7, 0.55 * scale, (Math.random() - 0.5) * 0.7);
+                frond.rotation.z = (Math.random() - 0.5) * 0.45;
+                frond.rotation.x = (Math.random() - 0.5) * 0.45;
+                group.add(frond);
+            }
+            group.position.set(x, y, z);
+            scene.add(group);
+            bushClusters.push({ x, z, radius: 1.55 * scale });
+        }
+
+        // Rochas cobertas de musgo
+        function createRock(x, z, scale = 1) {
+            const y = getTerrainHeight(x, z);
+            const geo = new THREE.DodecahedronGeometry(1.1 * scale, 0);
+            const mat = new THREE.MeshLambertMaterial({ map: coalRockTexture });
+            const rock = new THREE.Mesh(geo, mat);
+            rock.position.set(x, y + 0.5 * scale, z);
+            rock.rotation.set(Math.random(), Math.random(), 0);
+            scene.add(rock);
+            addCollider(x, z, 0.9 * scale);
+        }
+
+        // Placas direcionais de madeira nas trilhas
+        function createTrailSign(x, z, labelText, rotY = 0) {
+            const y = getTerrainHeight(x, z);
+            const group = new THREE.Group();
+            const post = new THREE.Mesh(
+                new THREE.BoxGeometry(0.16, 2.2, 0.16),
+                new THREE.MeshLambertMaterial({ map: logWoodTexture })
+            );
+            post.position.y = 1.1;
+            group.add(post);
+
+            const signTex = createPixelTexture(128, (ctx, s) => {
+                ctx.fillStyle = '#4a3523';
+                ctx.fillRect(0, 32, s, 64);
+                ctx.strokeStyle = '#24180e';
+                ctx.lineWidth = 4;
+                ctx.strokeRect(2, 34, s - 4, 60);
+                ctx.fillStyle = '#e8dfc5';
+                ctx.font = 'bold 15px monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText(labelText, s / 2, 70);
+            });
+
+            const board = new THREE.Mesh(
+                new THREE.BoxGeometry(1.55, 0.55, 0.1),
+                new THREE.MeshLambertMaterial({ map: signTex })
+            );
+            board.position.set(0.25, 1.85, 0);
+            group.add(board);
+
+            group.position.set(x, y, z);
+            group.rotation.y = rotY;
+            scene.add(group);
+        }
+
+        // Helper para construir um Armário / Cacifo / Abrigo de Esconderijo
+        function buildWardrobeMesh(parentGroup, x, y, z, rotY, style = 'wood') {
+            const tex = style === 'metal' ? rustTexture : (style === 'shelter' ? shelterBlueTexture : logWoodTexture);
+            const mat = new THREE.MeshLambertMaterial({ map: tex });
+            const cabinet = new THREE.Mesh(new THREE.BoxGeometry(1.35, 2.35, 1.05), mat);
+            cabinet.position.set(x, y + 1.17, z);
+            cabinet.rotation.y = rotY;
+            parentGroup.add(cabinet);
+
+            // Fresta da porta + brilho sutil âmbar para identificar no escuro
+            const slitMat = new THREE.MeshBasicMaterial({ color: 0x0e0b07 });
+            const slit = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.1, 1.08), slitMat);
+            slit.position.set(x, y + 1.17, z);
+            slit.rotation.y = rotY;
+            parentGroup.add(slit);
+
+            const hintLight = new THREE.PointLight(0xd4af37, 0.45, 3.2);
+            hintLight.position.set(x, y + 1.6, z + 0.7);
+            parentGroup.add(hintLight);
+        }
+
+        // Marcos Autênticos dos Montes Apalaches
+        const landmarks = [
+            {
+                name: "Cabana de Troncos",
+                x: -32, z: -26,
+                tapeText: "FITA #1 (Cabana de Troncos): 'Dia 3. Trancamos o armário do quarto. Algo imita batidas na varanda toda madrugada.'",
+                build: (x, z) => {
+                    const y = getTerrainHeight(x, z);
+                    const g = new THREE.Group();
+                    const mat = new THREE.MeshLambertMaterial({ map: logWoodTexture });
+
+                    const backWall = new THREE.Mesh(new THREE.BoxGeometry(7.2, 3.8, 0.4), mat);
+                    backWall.position.set(0, 1.9, -3.0);
+                    g.add(backWall);
+
+                    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3.8, 6.4), mat);
+                    leftWall.position.set(-3.4, 1.9, 0);
+                    g.add(leftWall);
+
+                    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 3.8, 6.4), mat);
+                    rightWall.position.set(3.4, 1.9, 0);
+                    g.add(rightWall);
+
+                    const frontL = new THREE.Mesh(new THREE.BoxGeometry(2.3, 3.8, 0.4), mat);
+                    frontL.position.set(-2.25, 1.9, 3.0);
+                    g.add(frontL);
+                    const frontR = new THREE.Mesh(new THREE.BoxGeometry(2.3, 3.8, 0.4), mat);
+                    frontR.position.set(2.25, 1.9, 3.0);
+                    g.add(frontR);
+
+                    const roof = new THREE.Mesh(new THREE.ConeGeometry(5.6, 2.4, 4), mat);
+                    roof.position.y = 5.0;
+                    roof.rotation.y = Math.PI / 4;
+                    g.add(roof);
+
+                    // Armário de madeira dentro da Cabana
+                    buildWardrobeMesh(g, -2.1, 0, -1.9, 0, 'wood');
+
+                    g.position.set(x, y, z);
+                    scene.add(g);
+
+                    addCollider(x, z - 3.0, 1.4);
+                    addCollider(x - 3.4, z, 1.4);
+                    addCollider(x + 3.4, z, 1.4);
+
+                    addHidingSpot("Armário da Cabana", x - 2.1, z - 1.9, x - 1.2, z - 0.4, 0);
+                }
+            },
+            {
+                name: "Celeiro Antigo",
+                x: 36, z: -30,
+                tapeText: "FITA #2 (Celeiro Antigo): 'Escondemos os suprimentos atrás dos fardos de feno. Se ouvir estática no rádio, entre no cacifo!'",
+                build: (x, z) => {
+                    const y = getTerrainHeight(x, z);
+                    const g = new THREE.Group();
+                    const barnMat = new THREE.MeshLambertMaterial({ map: barnWoodTexture });
+                    const hayMat = new THREE.MeshLambertMaterial({ map: hayTexture });
+
+                    const back = new THREE.Mesh(new THREE.BoxGeometry(8.5, 4.6, 0.4), barnMat);
+                    back.position.set(0, 2.3, -3.8);
+                    g.add(back);
+
+                    const sideL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 4.6, 7.6), barnMat);
+                    sideL.position.set(-4.0, 2.3, 0);
+                    g.add(sideL);
+
+                    const sideR = new THREE.Mesh(new THREE.BoxGeometry(0.4, 4.6, 7.6), barnMat);
+                    sideR.position.set(4.0, 2.3, 0);
+                    g.add(sideR);
+
+                    const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 6.2, 2.6, 4), barnMat);
+                    roof.position.y = 5.9;
+                    roof.rotation.y = Math.PI / 4;
+                    g.add(roof);
+
+                    const hay1 = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.3, 1.6), hayMat);
+                    hay1.position.set(-2.3, 0.65, -2.2);
+                    g.add(hay1);
+
+                    // Cacifo metálico no Celeiro
+                    buildWardrobeMesh(g, 2.5, 0, -2.4, 0, 'metal');
+
+                    g.position.set(x, y, z);
+                    scene.add(g);
+
+                    addCollider(x, z - 3.8, 1.6);
+                    addCollider(x - 4.0, z, 1.6);
+                    addCollider(x + 4.0, z, 1.6);
+
+                    addHidingSpot("Cacifo do Celeiro", x + 2.5, z - 2.4, x + 1.5, z - 0.8, 0);
+                }
+            },
+            {
+                name: "Mina de Carvão Abandonada",
+                x: -38, z: 34,
+                tapeText: "FITA #3 (Mina de Carvão): 'A mina fechou em 1974 depois que os mineiros encontraram túneis cavados de baixo para cima.'",
+                build: (x, z) => {
+                    const y = getTerrainHeight(x, z);
+                    const g = new THREE.Group();
+                    const rockMat = new THREE.MeshLambertMaterial({ map: coalRockTexture });
+                    const woodMat = new THREE.MeshLambertMaterial({ map: logWoodTexture });
+                    const rustMat = new THREE.MeshLambertMaterial({ map: rustTexture });
+
+                    const mound = new THREE.Mesh(new THREE.DodecahedronGeometry(4.8, 0), rockMat);
+                    mound.position.set(0, 2.4, -2.5);
+                    g.add(mound);
+
+                    [-1.6, 1.6].forEach(px => {
+                        const beam = new THREE.Mesh(new THREE.BoxGeometry(0.45, 3.4, 0.45), woodMat);
+                        beam.position.set(px, 1.7, 1.4);
+                        g.add(beam);
+                    });
+                    const topBeam = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.45, 0.55), woodMat);
+                    topBeam.position.set(0, 3.4, 1.4);
+                    g.add(topBeam);
+
+                    // Trilhos e vagoneta de carvão
+                    [-0.45, 0.45].forEach(rx => {
+                        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 4.5), rustMat);
+                        rail.position.set(rx - 1.8, 0.05, 3.2);
+                        g.add(rail);
+                    });
+                    const cart = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.1, 2.0), rustMat);
+                    cart.position.set(-1.8, 0.65, 3.4);
+                    g.add(cart);
+
+                    // Nicho escuro da Mina
+                    buildWardrobeMesh(g, 2.6, 0, 1.8, -0.4, 'metal');
+
+                    g.position.set(x, y, z);
+                    scene.add(g);
+
+                    addCollider(x, z - 2.0, 3.2);
+                    addHidingSpot("Nicho da Mina", x + 2.6, z + 1.8, x + 1.5, z + 3.2, Math.PI);
+                }
+            },
+            {
+                name: "Torre de Vigia Florestal",
+                x: 34, z: 36,
+                tapeText: "FITA #4 (Torre de Vigia): 'Ele não consegue subir escadas estreitas, mas fica rondando a base imitando vozes humanas.'",
+                build: (x, z) => {
+                    const y = getTerrainHeight(x, z);
+                    const g = new THREE.Group();
+                    const woodMat = new THREE.MeshLambertMaterial({ map: logWoodTexture });
+                    const rustMat = new THREE.MeshLambertMaterial({ map: rustTexture });
+
+                    [[-1.8, -1.8], [1.8, -1.8], [-1.8, 1.8], [1.8, 1.8]].forEach(([px, pz]) => {
+                        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.35, 9, 0.35), rustMat);
+                        leg.position.set(px, 4.5, pz);
+                        g.add(leg);
+                    });
+
+                    const cabin = new THREE.Mesh(new THREE.BoxGeometry(4.6, 2.6, 4.6), woodMat);
+                    cabin.position.y = 9.5;
+                    g.add(cabin);
+
+                    const roof = new THREE.Mesh(new THREE.ConeGeometry(3.8, 1.8, 4), woodMat);
+                    roof.position.y = 11.7;
+                    roof.rotation.y = Math.PI / 4;
+                    g.add(roof);
+
+                    // Gabinete de rádio sob a torre
+                    buildWardrobeMesh(g, 0, 0, 0, Math.PI, 'metal');
+
+                    g.position.set(x, y, z);
+                    scene.add(g);
+
+                    addCollider(x - 1.8, z - 1.8, 0.45);
+                    addCollider(x + 1.8, z - 1.8, 0.45);
+                    addCollider(x - 1.8, z + 1.8, 0.45);
+                    addCollider(x + 1.8, z + 1.8, 0.45);
+
+                    addHidingSpot("Gabinete da Torre", x, z, x, z + 2.2, Math.PI);
+                }
+            },
+            {
+                name: "Acampamento & Trailer Enferrujado",
+                x: 0, z: -56,
+                tapeText: "FITA #5 (Trailer): 'Pegamos todas as gravações da expedição. Corra para a trilha principal agora!'",
+                build: (x, z) => {
+                    const y = getTerrainHeight(x, z);
+                    const g = new THREE.Group();
+                    const rustMat = new THREE.MeshLambertMaterial({ map: rustTexture });
+                    const woodMat = new THREE.MeshLambertMaterial({ map: logWoodTexture });
+
+                    const trailer = new THREE.Mesh(new THREE.BoxGeometry(5.4, 2.3, 2.4), rustMat);
+                    trailer.position.set(-1.5, 1.35, -1.5);
+                    g.add(trailer);
+
+                    const pit = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.1, 0.25, 6), woodMat);
+                    pit.position.set(2.2, 0.12, 1.2);
+                    g.add(pit);
+
+                    const emberLight = new THREE.PointLight(0xd94e1f, 0.85, 6);
+                    emberLight.position.set(2.2, 0.6, 1.2);
+                    g.add(emberLight);
+
+                    // Banheiro químico / Abrigo azul ao lado do trailer
+                    buildWardrobeMesh(g, 2.4, 0, -1.8, 0, 'shelter');
+
+                    g.position.set(x, y, z);
+                    scene.add(g);
+
+                    addCollider(x - 1.5, z - 1.5, 2.1);
+                    addHidingSpot("Abrigo do Acampamento", x + 2.4, z - 1.8, x + 2.4, z - 0.2, 0);
+                }
+            }
+        ];
+
+        // Gerar itens coletáveis (Fitas Cassete e Pilhas)
+        function spawnCollectible(type, x, z, message = "") {
+            const y = getTerrainHeight(x, z);
+            const group = new THREE.Group();
+            if (type === 'tape') {
+                const geo = new THREE.BoxGeometry(0.55, 0.14, 0.36);
+                const mat = new THREE.MeshBasicMaterial({ color: 0xffcc00 });
+                const mesh = new THREE.Mesh(geo, mat);
+                group.add(mesh);
+
+                const glow = new THREE.PointLight(0xffcc33, 1.1, 5.5);
+                glow.position.y = 0.45;
+                group.add(glow);
+            } else {
+                const geo = new THREE.CylinderGeometry(0.14, 0.14, 0.42, 6);
+                const mat = new THREE.MeshBasicMaterial({ color: 0x44dd66 });
+                const mesh = new THREE.Mesh(geo, mat);
+                group.add(mesh);
+
+                const glow = new THREE.PointLight(0x44ff66, 0.8, 4.2);
+                glow.position.y = 0.4;
+                group.add(glow);
+            }
+
+            group.position.set(x, y + 0.85, z);
+            scene.add(group);
+            collectibles.push({
+                type,
+                mesh: group,
+                x, z,
+                collected: false,
+                message
+            });
+        }
+
+        // Construir marcos e suas fitas
+        landmarks.forEach((lm) => {
+            lm.build(lm.x, lm.z);
+            spawnCollectible('tape', lm.x, lm.z + 3.6, lm.tapeText);
+        });
+
+        // Placas direcionais nas encruzilhadas
+        createTrailSign(-4, -2, "CABANA <- | -> CELEIRO", 0.1);
+        createTrailSign(4, -2, "ACAMPAMENTO ^", -0.15);
+        createTrailSign(-6, 10, "MINA DE CARVÃO <-", 0.5);
+        createTrailSign(6, 10, "TORRE DE VIGIA ->", -0.5);
+
+        // Espalhar pilhas extras nos vales
+        const batterySpots = [
+            [-14, -12], [16, -15], [-20, 18], [18, 20], [0, -28], [-44, 2], [44, 4], [0, 26]
+        ];
+        batterySpots.forEach(([bx, bz]) => {
+            spawnCollectible('battery', bx, bz, "Pilha encontrada (+45% de carga na lanterna).");
+        });
+
+        // Popular a floresta com pinheiros e bétulas
+        for (let i = 0; i < 240; i++) {
+            const tx = (Math.random() - 0.5) * (MAP_LIMIT * 2);
+            const tz = (Math.random() - 0.5) * (MAP_LIMIT * 2);
+
+            if (Math.hypot(tx, tz - 6) < 8) continue;
+
+            let tooClose = false;
+            for (const lm of landmarks) {
+                if (Math.hypot(tx - lm.x, tz - lm.z) < 8.5) {
+                    tooClose = true;
+                    break;
+                }
+            }
+            if (tooClose) continue;
+
+            const scale = 0.85 + Math.random() * 0.75;
+            const isBirch = Math.random() > 0.72;
+            createTree(tx, tz, scale, isBirch);
+        }
+
+        // Arbustos de samambaia (cobertura furtiva!) e rochas
+        for (let i = 0; i < 115; i++) {
+            const bx = (Math.random() - 0.5) * (MAP_LIMIT * 1.85);
+            const bz = (Math.random() - 0.5) * (MAP_LIMIT * 1.85);
+            if (Math.hypot(bx, bz - 6) < 6) continue;
+            createBush(bx, bz, 0.9 + Math.random() * 0.5);
+        }
+
+        for (let i = 0; i < 55; i++) {
+            const rx = (Math.random() - 0.5) * (MAP_LIMIT * 1.85);
+            const rz = (Math.random() - 0.5) * (MAP_LIMIT * 1.85);
+            if (Math.hypot(rx, rz - 6) < 7) continue;
+            createRock(rx, rz, 0.8 + Math.random() * 0.9);
+        }
+
+        // ==========================================
+        // 6. A ENTIDADE: "O ESPREITADOR DOS APALACHES"
+        // ==========================================
+        function createStalker() {
+            const stalker = new THREE.Group();
+            const bodyMat = new THREE.MeshLambertMaterial({ color: 0x0b0b0c });
+            const hornMat = new THREE.MeshLambertMaterial({ map: barkTexture });
+
+            const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 2.1, 5), bodyMat);
+            torso.position.y = 2.4;
+            stalker.add(torso);
+
+            [-0.18, 0.18].forEach(lx => {
+                const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.06, 1.6, 5), bodyMat);
+                leg.position.set(lx, 0.8, 0);
+                stalker.add(leg);
+            });
+
+            [-0.36, 0.36].forEach(ax => {
+                const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.04, 2.2, 5), bodyMat);
+                arm.position.set(ax, 2.2, 0.15);
+                arm.rotation.x = -0.25;
+                stalker.add(arm);
+            });
+
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.52, 0.42), bodyMat);
+            head.position.y = 3.7;
+            stalker.add(head);
+
+            [-0.22, 0.22].forEach((hx, idx) => {
+                const horn = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.06, 1.15, 4), hornMat);
+                horn.position.set(hx * 1.4, 4.3, -0.05);
+                horn.rotation.z = idx === 0 ? 0.35 : -0.35;
+                stalker.add(horn);
+            });
+
+            const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff2222 });
+            [-0.09, 0.09].forEach(ex => {
+                const eye = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.05), eyeMat);
+                eye.position.set(ex, 3.74, 0.21);
+                stalker.add(eye);
+            });
+
+            const aura = new THREE.PointLight(0x990000, 0.9, 6.5);
+            aura.position.set(0, 3.4, 0.4);
+            stalker.add(aura);
+
+            // Começa oculto até a primeira fita ser coletada!
+            stalker.visible = false;
+            stalker.position.set(0, -50, 0);
+            scene.add(stalker);
+            return stalker;
+        }
+
+        const stalkerMesh = createStalker();
+
+        // Raycaster para verificar Linha de Visão (Line-of-Sight) justa
+        const losRaycaster = new THREE.Raycaster();
+        const obstacleMeshes = [];
+        scene.traverse((obj) => {
+            if (obj.isMesh && obj !== ground && !obj.parent?.isCamera) {
+                obstacleMeshes.push(obj);
+            }
+        });
+
+        function hasLineOfSight(fromPos, toPos) {
+            const start = new THREE.Vector3(fromPos.x, fromPos.y + 1.8, fromPos.z);
+            const end = new THREE.Vector3(toPos.x, toPos.y, toPos.z);
+            const dir = new THREE.Vector3().subVectors(end, start);
+            const dist = dir.length();
+            if (dist < 0.5) return true;
+            dir.normalize();
+
+            // Checa se uma colina bloqueia a visão entre eles
+            const steps = 6;
+            for (let i = 1; i < steps; i++) {
+                const t = i / steps;
+                const sx = start.x + (end.x - start.x) * t;
+                const sz = start.z + (end.z - start.z) * t;
+                const sy = start.y + (end.y - start.y) * t;
+                if (getTerrainHeight(sx, sz) > sy + 0.25) {
+                    return false;
+                }
+            }
+
+            losRaycaster.set(start, dir);
+            losRaycaster.far = dist;
+            const hits = losRaycaster.intersectObjects(obstacleMeshes, false);
+            return hits.length === 0;
+        }
+
+        // ==========================================
+        // 7. ESTADO DO JOGO & IA FURTIVA EQUILIBRADA
+        // ==========================================
+        const state = {
+            isPlaying: false,
+            isPaused: false,
+            crtEnabled: true,
+            tapesCollected: 0,
+            totalTapes: 5,
+            battery: 100,
+            flashlightOn: true,
+            stamina: 100,
+            isSprinting: false,
+            isCrouching: false,
+            isHidden: false,
+            currentHidingSpot: null,
+            playerPos: new THREE.Vector3(0, 1.65, 6),
+            yaw: 0,
+            pitch: 0,
+            moveInput: { x: 0, y: 0 },
+            stepTimer: 0,
+            stepPlayed: false,
+            cameraShake: 0,
+            heartbeatTimer: 0,
+
+            // O monstro começa INATIVO até a 1ª fita ser pega
+            monsterActive: false,
+            aiState: 'patrol',
+            aiTarget: new THREE.Vector3(-32, 0, -26),
+            aiSearchTimer: 0,
+            aiLoseSightTimer: 0,
+            patrolIndex: 0,
+            mimicTimer: 12,
+            nearbyItem: null,
+            nearbyHidingSpot: null
+        };
+
+        // Elementos UI
+        const hudEl = document.getElementById('hud');
+        const startScreen = document.getElementById('start-screen');
+        const pauseScreen = document.getElementById('pause-screen');
+        const jumpscareScreen = document.getElementById('jumpscare-screen');
+        const victoryScreen = document.getElementById('victory-screen');
+        const tapeCountEl = document.getElementById('tape-count');
+        const objectiveHintEl = document.getElementById('objective-hint');
+        const batteryTextEl = document.getElementById('battery-text');
+        const batteryFillEl = document.getElementById('battery-fill');
+        const staminaFillEl = document.getElementById('stamina-fill');
+        const stealthStatusText = document.getElementById('stealth-status-text');
+        const eyeOutline = document.getElementById('eye-outline');
+        const eyePupil = document.getElementById('eye-pupil');
+        const eyeClosedLine = document.getElementById('eye-closed-line');
+        const subtitleBox = document.getElementById('subtitle-box');
+        const staticOverlay = document.getElementById('static-overlay');
+        const hidingSlats = document.getElementById('hiding-slats');
+        const crtOverlay = document.getElementById('crt-overlay');
+        const btnInteract = document.getElementById('btn-interact');
+        const btnFlashlight = document.getElementById('btn-flashlight');
+        const btnCrouch = document.getElementById('btn-crouch');
+        const btnSprint = document.getElementById('btn-sprint');
+
+        let subtitleTimeout = null;
+        function showSubtitle(text, duration = 4500) {
+            subtitleBox.textContent = text;
+            subtitleBox.style.opacity = '1';
+            clearTimeout(subtitleTimeout);
+            subtitleTimeout = setTimeout(() => {
+                subtitleBox.style.opacity = '0';
+            }, duration);
+        }
+
+        // Spawna o Espreitador aleatoriamente em um local bem distante (>= 65 unidades) após a 1ª fita
+        function spawnStalkerFarFromPlayer() {
+            const candidateSpots = [
+                { x: -62, z: -62 },
+                { x: 64, z: -60 },
+                { x: -65, z: 60 },
+                { x: 62, z: 64 },
+                { x: 0, z: -78 },
+                { x: -75, z: 0 },
+                { x: 75, z: 0 },
+                { x: 0, z: 76 }
+            ];
+
+            // Filtra pontos com distância >= 65 unidades do jogador
+            let validSpots = candidateSpots.filter(pt =>
+                Math.hypot(pt.x - state.playerPos.x, pt.z - state.playerPos.z) >= 65
+            );
+
+            // Fallback caso o jogador esteja em um canto extremo
+            if (validSpots.length === 0) {
+                validSpots = candidateSpots.sort((a, b) =>
+                    Math.hypot(b.x - state.playerPos.x, b.z - state.playerPos.z) -
+                    Math.hypot(a.x - state.playerPos.x, a.z - state.playerPos.z)
+                ).slice(0, 2);
+            }
+
+            const chosen = validSpots[Math.floor(Math.random() * validSpots.length)];
+            const spawnY = getTerrainHeight(chosen.x, chosen.z);
+
+            stalkerMesh.position.set(chosen.x, spawnY, chosen.z);
+            stalkerMesh.visible = true;
+            state.monsterActive = true;
+            state.aiState = 'patrol';
+
+            // Escolhe um marco distante para ele começar a patrulhar
+            state.patrolIndex = Math.floor(Math.random() * landmarks.length);
+            const firstPatrol = landmarks[state.patrolIndex];
+            state.aiTarget.set(firstPatrol.x, getTerrainHeight(firstPatrol.x, firstPatrol.z), firstPatrol.z);
+
+            // Efeito dramático: rugido distante nos vales + tremor leve na câmera
+            audio.playDistantRoar();
+            state.cameraShake = 1.4;
+            objectiveHintEl.textContent = "Algo despertou nas montanhas...";
+        }
+
+        function toggleFlashlight() {
+            if (!state.isPlaying || state.isPaused) return;
+            if (state.battery <= 0) {
+                state.flashlightOn = false;
+                showSubtitle("A bateria da lanterna acabou...", 2000);
+                return;
+            }
+            state.flashlightOn = !state.flashlightOn;
+            flashlight.visible = state.flashlightOn;
+            audio.playClick();
+
+            btnFlashlight.classList.toggle('active', state.flashlightOn);
+            btnFlashlight.innerHTML = state.flashlightOn
+                ? '<span>LUZ</span><span style="font-size:0.8rem; color:#d4af37;">ON</span>'
+                : '<span>LUZ</span><span style="font-size:0.8rem; color:#888;">OFF</span>';
+        }
+
+        function toggleCrouch() {
+            if (!state.isPlaying || state.isPaused || state.isHidden) return;
+            state.isCrouching = !state.isCrouching;
+            if (state.isCrouching) state.isSprinting = false;
+            audio.playClick();
+
+            btnCrouch.classList.toggle('active', state.isCrouching);
+            btnCrouch.innerHTML = state.isCrouching
+                ? '<span>AGACHAR</span><span style="font-size:0.8rem; color:#8ab889;">ON</span>'
+                : '<span>AGACHAR</span><span style="font-size:0.8rem; color:#888;">OFF</span>';
+        }
+
+        function enterHidingSpot(spot) {
+            const distToMonster = state.monsterActive
+                ? stalkerMesh.position.distanceTo(state.playerPos)
+                : 999;
+            const monsterSawEntry = state.monsterActive &&
+                (state.aiState === 'chase' && distToMonster < 8.5 && hasLineOfSight(stalkerMesh.position, state.playerPos));
+
+            state.isHidden = true;
+            state.currentHidingSpot = spot;
+            state.isSprinting = false;
+            state.isCrouching = false;
+
+            if (state.flashlightOn) {
+                state.flashlightOn = false;
+                flashlight.visible = false;
+                btnFlashlight.classList.remove('active');
+                btnFlashlight.innerHTML = '<span>LUZ</span><span style="font-size:0.8rem; color:#888;">OFF</span>';
+            }
+
+            audio.playDoorCreak();
+            hidingSlats.style.display = 'block';
+            state.playerPos.set(spot.x, spot.y + 1.45, spot.z);
+            state.yaw = spot.lookYaw;
+            state.pitch = 0;
+
+            if (!monsterSawEntry) {
+                if (state.monsterActive && state.aiState === 'chase') {
+                    state.aiState = 'investigate';
+                    state.aiTarget.set(spot.exitX, getTerrainHeight(spot.exitX, spot.exitZ), spot.exitZ);
+                    state.aiSearchTimer = 5.5;
+                }
+                showSubtitle(`Escondido em: ${spot.name}. Fique em silêncio...`, 3000);
+            } else {
+                showSubtitle("Ele viu você entrando! Saia rápido!", 2500);
+            }
+        }
+
+        function exitHidingSpot() {
+            if (!state.isHidden || !state.currentHidingSpot) return;
+            const spot = state.currentHidingSpot;
+            state.isHidden = false;
+            state.currentHidingSpot = null;
+            hidingSlats.style.display = 'none';
+            audio.playDoorCreak();
+
+            const groundY = getTerrainHeight(spot.exitX, spot.exitZ);
+            state.playerPos.set(spot.exitX, groundY + 1.65, spot.exitZ);
+        }
+
+        function handleInteract() {
+            if (!state.isPlaying || state.isPaused) return;
+
+            if (state.isHidden) {
+                exitHidingSpot();
+                return;
+            }
+
+            if (state.nearbyItem && !state.nearbyItem.collected) {
+                const item = state.nearbyItem;
+                item.collected = true;
+                item.mesh.visible = false;
+
+                if (item.type === 'tape') {
+                    audio.playTapePickup();
+                    state.tapesCollected++;
+                    tapeCountEl.textContent = state.tapesCollected;
+
+                    if (state.tapesCollected === 1 && !state.monsterActive) {
+                        spawnStalkerFarFromPlayer();
+                        showSubtitle(item.message + " — [UM RUGIDO ECOA AO LONGE NAS MONTANHAS...]", 6500);
+                    } else {
+                        showSubtitle(item.message, 5500);
+                    }
+
+                    if (state.tapesCollected >= state.totalTapes) {
+                        winGame();
+                    }
+                } else if (item.type === 'battery') {
+                    audio.playClick();
+                    state.battery = Math.min(100, state.battery + 45);
+                    showSubtitle(item.message, 3000);
+                }
+
+                state.nearbyItem = null;
+                return;
+            }
+
+            if (state.nearbyHidingSpot) {
+                enterHidingSpot(state.nearbyHidingSpot);
+            }
+        }
+
+        // --- CONTROLES TOUCH VIRTUAL JOYSTICK ---
+        const joystickZone = document.getElementById('joystick-zone');
+        const joystickKnob = document.getElementById('joystick-knob');
+        let joyTouchId = null;
+        const maxJoyRadius = 40;
+
+        joystickZone.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const touch = e.changedTouches[0];
+            joyTouchId = touch.identifier;
+            updateJoystick(touch);
+        }, { passive: false });
+
+        joystickZone.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                if (e.changedTouches[i].identifier === joyTouchId) {
+                    updateJoystick(e.changedTouches[i]);
+                }
+            }
+        }, { passive: false });
+
+        function resetJoystick() {
+            joyTouchId = null;
+            joystickKnob.style.transform = 'translate(0px, 0px)';
+            state.moveInput.x = 0;
+            state.moveInput.y = 0;
+        }
+
+        joystickZone.addEventListener('touchend', (e) => {
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                if (e.changedTouches[i].identifier === joyTouchId) resetJoystick();
+            }
+        });
+        joystickZone.addEventListener('touchcancel', resetJoystick);
+
+        function updateJoystick(touch) {
+            const rect = joystickZone.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            let dx = touch.clientX - centerX;
+            let dy = touch.clientY - centerY;
+            const dist = Math.hypot(dx, dy);
+
+            if (dist > maxJoyRadius) {
+                dx = (dx / dist) * maxJoyRadius;
+                dy = (dy / dist) * maxJoyRadius;
+            }
+
+            joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+            state.moveInput.x = dx / maxJoyRadius;
+            state.moveInput.y = -dy / maxJoyRadius;
+        }
+
+        // --- CONTROLE TOUCH CÂMERA (ARRASTE NA DIREITA) ---
+        const lookZone = document.getElementById('look-zone');
+        let lookTouchId = null;
+        let lastLookX = 0;
+        let lastLookY = 0;
+
+        lookZone.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const touch = e.changedTouches[0];
+            lookTouchId = touch.identifier;
+            lastLookX = touch.clientX;
+            lastLookY = touch.clientY;
+        }, { passive: false });
+
+        lookZone.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                const t = e.changedTouches[i];
+                if (t.identifier === lookTouchId) {
+                    const deltaX = t.clientX - lastLookX;
+                    const deltaY = t.clientY - lastLookY;
+                    lastLookX = t.clientX;
+                    lastLookY = t.clientY;
+
+                    if (state.isHidden && state.currentHidingSpot) {
+                        const baseYaw = state.currentHidingSpot.lookYaw;
+                        state.yaw = Math.max(baseYaw - 0.55, Math.min(baseYaw + 0.55, state.yaw - deltaX * 0.005));
+                    } else {
+                        state.yaw -= deltaX * 0.0065;
+                    }
+                    state.pitch -= deltaY * 0.0055;
+                    state.pitch = Math.max(-Math.PI / 2.6, Math.min(Math.PI / 2.6, state.pitch));
+                }
+            }
+        }, { passive: false });
+
+        lookZone.addEventListener('touchend', (e) => {
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                if (e.changedTouches[i].identifier === lookTouchId) lookTouchId = null;
+            }
+        });
+
+        // Botões Touch e Clique
+        btnFlashlight.addEventListener('touchstart', (e) => { e.preventDefault(); toggleFlashlight(); });
+        btnFlashlight.addEventListener('click', toggleFlashlight);
+
+        btnCrouch.addEventListener('touchstart', (e) => { e.preventDefault(); toggleCrouch(); });
+        btnCrouch.addEventListener('click', toggleCrouch);
+
+        btnInteract.addEventListener('touchstart', (e) => { e.preventDefault(); handleInteract(); });
+        btnInteract.addEventListener('click', handleInteract);
+
+        btnSprint.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            if (!state.isHidden) {
+                state.isSprinting = true;
+                state.isCrouching = false;
+                btnCrouch.classList.remove('active');
+                btnCrouch.innerHTML = '<span>AGACHAR</span><span style="font-size:0.8rem; color:#888;">OFF</span>';
+                btnSprint.classList.add('active');
+            }
+        });
+        btnSprint.addEventListener('touchend', () => {
+            state.isSprinting = false;
+            btnSprint.classList.remove('active');
+        });
+
+        document.getElementById('btn-crt-toggle').addEventListener('click', () => {
+            state.crtEnabled = !state.crtEnabled;
+            crtOverlay.style.display = state.crtEnabled ? 'block' : 'none';
+            document.getElementById('btn-crt-toggle').textContent = state.crtEnabled ? 'CRT: ON' : 'CRT: OFF';
+        });
+
+        document.getElementById('btn-pause').addEventListener('click', () => {
+            if (!state.isPlaying) return;
+            state.isPaused = true;
+            pauseScreen.style.display = 'flex';
+        });
+
+        document.getElementById('btn-back-menu').addEventListener('click', () => {
+            state.isPlaying = false;
+            state.isPaused = false;
+            hudEl.style.display = 'none';
+            pauseScreen.style.display = 'none';
+            startScreen.style.display = 'flex';
+            menuPanel.style.display = 'none';
+            hidingSlats.style.display = 'none';
+            staticOverlay.style.opacity = '0';
+            audio.setDangerLevel(0);
+        });
+
+        document.getElementById('btn-resume').addEventListener('click', () => {
+            state.isPaused = false;
+            pauseScreen.style.display = 'none';
+            lastTime = performance.now();
+        });
+
+        // --- SUPORTE TECLADO E MOUSE (DESKTOP TESTES) ---
+        const keys = {};
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+            if (e.code === 'Escape' && state.isPlaying) { state.isPaused = !state.isPaused; pauseScreen.style.display = state.isPaused ? 'flex' : 'none'; lastTime = performance.now(); }
+            if (e.code === 'KeyF') toggleFlashlight();
+            if (e.code === 'KeyC' || e.code === 'ControlLeft') toggleCrouch();
+            if (e.code === 'KeyE' || e.code === 'Space') handleInteract();
+            if (e.code === 'ShiftLeft' && !state.isHidden) {
+                state.isSprinting = true;
+                state.isCrouching = false;
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+            if (e.code === 'ShiftLeft') state.isSprinting = false;
+        });
+
+        let isMouseDragging = false;
+        canvas.addEventListener('mousedown', () => { isMouseDragging = true; });
+        window.addEventListener('mouseup', () => { isMouseDragging = false; });
+        window.addEventListener('mousemove', (e) => {
+            if (!state.isPlaying || state.isPaused) return;
+            if (document.pointerLockElement === canvas || isMouseDragging) {
+                state.yaw -= e.movementX * 0.003;
+                state.pitch -= e.movementY * 0.003;
+                state.pitch = Math.max(-Math.PI / 2.6, Math.min(Math.PI / 2.6, state.pitch));
+            }
+        });
+
+        // ==========================================
+        // 8. FLUXO DE JOGO (INÍCIO, MORTE, VITÓRIA)
+        // ==========================================
+        function startGame() {
+            audio.init();
+            audio.playClick();
+
+            state.isPlaying = true;
+            state.isPaused = false;
+            state.tapesCollected = 0;
+            state.battery = 100;
+            state.flashlightOn = true;
+            state.stamina = 100;
+            state.isSprinting = false;
+            state.isCrouching = false;
+            state.isHidden = false;
+            state.currentHidingSpot = null;
+            state.cameraShake = 0;
+            state.heartbeatTimer = 0;
+
+            // O monstro começa ausente até a 1ª fita ser coletada
+            state.monsterActive = false;
+            stalkerMesh.visible = false;
+            stalkerMesh.position.set(0, -50, 0);
+
+            const startY = getTerrainHeight(0, 6);
+            state.playerPos.set(0, startY + 1.65, 6);
+            state.yaw = 0;
+            state.pitch = 0;
+
+            flashlight.visible = true;
+            hidingSlats.style.display = 'none';
+            staticOverlay.style.opacity = '0';
+            audio.setDangerLevel(0);
+            tapeCountEl.textContent = '0';
+            objectiveHintEl.textContent = "Siga as placas da trilha nos vales";
+
+            btnFlashlight.classList.add('active');
+            btnFlashlight.innerHTML = '<span>LUZ</span><span style="font-size:0.8rem; color:#d4af37;">ON</span>';
+            btnCrouch.classList.remove('active');
+            btnCrouch.innerHTML = '<span>AGACHAR</span><span style="font-size:0.8rem; color:#888;">OFF</span>';
+
+            collectibles.forEach(item => {
+                item.collected = false;
+                item.mesh.visible = true;
+            });
+
+            startScreen.style.display = 'none';
+            pauseScreen.style.display = 'none';
+            jumpscareScreen.style.display = 'none';
+            victoryScreen.style.display = 'none';
+            hudEl.style.display = 'block';
+
+            showSubtitle("A floresta parece vazia... siga as trilhas para encontrar a primeira fita cassete.", 5200);
+        }
+
+
+        const introScreen = document.getElementById('intro-screen');
+        const introText = document.getElementById('intro-text');
+        const introLines = [
+            "A chuva começou antes do anoitecer. A estrada para Monongahela estava vazia — vazia demais para uma noite de outubro.",
+            "Você veio procurar as pessoas que desapareceram perto da antiga trilha. A polícia encontrou apenas um gravador e cinco fitas cassete.",
+            "A última mensagem recuperada dizia: “Se ouvir alguém chamando pelo seu nome... não responda. Mesmo que a voz seja familiar.”",
+            "O motor morreu a poucos quilômetros da estrada principal. Sem sinal, sem ajuda e com a neblina fechando o caminho, resta seguir as placas.",
+            "Encontre as cinco gravações. Descubra o que aconteceu. E, acima de tudo, não deixe que aquilo encontre você."
+        ];
+        let introIndex = 0;
+
+        function beginIntro() {
+            audio.init();
+            audio.playClick();
+            introIndex = 0;
+            introText.textContent = introLines[introIndex];
+            startScreen.style.display = 'none';
+            introScreen.style.display = 'flex';
+        }
+
+        function advanceIntro() {
+            audio.playClick();
+            introIndex++;
+            if (introIndex >= introLines.length) {
+                introScreen.style.display = 'none';
+                startGame();
+                return;
+            }
+            introText.style.opacity = '0';
+            setTimeout(() => {
+                introText.textContent = introLines[introIndex];
+                introText.style.opacity = '1';
+            }, 220);
+            document.getElementById('btn-intro-next').textContent =
+                introIndex === introLines.length - 1 ? 'COMEÇAR ▸' : 'CONTINUAR ▸';
+        }
+
+        document.getElementById('btn-intro-next').addEventListener('click', advanceIntro);
+
+        const menuPanel = document.getElementById('menu-panel');
+        const menuPanelTitle = document.getElementById('menu-panel-title');
+        const menuPanelContent = document.getElementById('menu-panel-content');
+        function openMenuPanel(title, content) {
+            menuPanelTitle.textContent = title;
+            menuPanelContent.innerHTML = content;
+            menuPanel.style.display = 'block';
+        }
+        document.getElementById('btn-panel-close').addEventListener('click', () => menuPanel.style.display = 'none');
+        document.getElementById('btn-options').addEventListener('click', () => {
+            openMenuPanel('OPÇÕES', `
+                <div class="panel-option"><span>Efeito CRT / Scanlines</span><button id="panel-crt">${state.crtEnabled ? 'LIGADO' : 'DESLIGADO'}</button></div>
+                <div class="panel-option"><span>Qualidade visual</span><span>PS1 / RETRÔ</span></div>
+                <p class="panel-copy">A estética de baixa resolução faz parte da experiência. O efeito CRT pode ser desligado para uma imagem mais limpa.</p>`);
+            document.getElementById('panel-crt').addEventListener('click', () => {
+                state.crtEnabled = !state.crtEnabled;
+                crtOverlay.style.display = state.crtEnabled ? 'block' : 'none';
+                document.getElementById('btn-crt-toggle').textContent = state.crtEnabled ? 'CRT: ON' : 'CRT: OFF';
+                document.getElementById('panel-crt').textContent = state.crtEnabled ? 'LIGADO' : 'DESLIGADO';
+            });
+        });
+        document.getElementById('btn-controls').addEventListener('click', () => {
+            openMenuPanel('CONTROLES', `<p class="panel-copy"><b>PC</b><br>WASD — mover<br>Mouse — olhar ao redor<br>Shift — correr<br>C / Ctrl — agachar<br>F — lanterna<br>E — interagir<br>Esc — pausar<br><br><b>CELULAR</b><br>Use o analógico esquerdo para andar, arraste o lado direito para olhar e os botões na tela para agir. Jogue com o aparelho na horizontal.</p>`);
+        });
+        document.getElementById('btn-credits').addEventListener('click', () => {
+            openMenuPanel('CRÉDITOS', `<p class="panel-copy"><b>SUSSURROS DOS APALACHES</b><br>Uma experiência independente de horror e exploração.<br><br>Ambientação: Montes Apalaches, 1998<br>Engine: Three.js<br>Áudio: síntese procedural<br><br><span style="color:#a34a40">Obrigado por jogar. Não siga vozes na floresta.</span></p>`);
+        });
+        document.getElementById('btn-continue').addEventListener('click', () => {
+            openMenuPanel('SEM GRAVAÇÃO', `<p class="panel-copy">Nenhum arquivo salvo foi encontrado no Memory Card. Selecione <b>NOVO JOGO</b> para iniciar uma nova investigação.</p>`);
+        });
+
+        function triggerGameOver() {
+            state.isPlaying = false;
+            state.isHidden = false;
+            hidingSlats.style.display = 'none';
+            hudEl.style.display = 'none';
+            staticOverlay.style.opacity = '0';
+            audio.setDangerLevel(0);
+            audio.playJumpscare();
+            jumpscareScreen.style.display = 'flex';
+        }
+
+        function winGame() {
+            state.isPlaying = false;
+            state.isHidden = false;
+            hidingSlats.style.display = 'none';
+            hudEl.style.display = 'none';
+            staticOverlay.style.opacity = '0';
+            audio.setDangerLevel(0);
+            victoryScreen.style.display = 'flex';
+        }
+
+        document.getElementById('btn-start').addEventListener('click', beginIntro);
+        document.getElementById('btn-retry').addEventListener('click', startGame);
+        document.getElementById('btn-restart-pause').addEventListener('click', startGame);
+        document.getElementById('btn-play-again').addEventListener('click', startGame);
+
+        // ==========================================
+        // 9. LOOP PRINCIPAL DE SIMULAÇÃO E RENDER
+        // ==========================================
+        let lastTime = performance.now();
+
+        function animate(now) {
+            requestAnimationFrame(animate);
+
+            const dt = Math.min(0.05, (now - lastTime) / 1000);
+            lastTime = now;
+
+            forestParticles.position.x = state.playerPos.x;
+            forestParticles.position.z = state.playerPos.z;
+            forestParticles.rotation.y += dt * 0.04;
+
+            if (state.isPlaying && !state.isPaused) {
+                updatePlayer(dt);
+                updateInteractions(dt);
+                updateStalkerAI(dt);
+                updateHUD();
+            } else if (!state.isPlaying) {
+                const camX = Math.sin(now * 0.0002) * 14;
+                const camZ = Math.cos(now * 0.0002) * 14;
+                camera.position.set(camX, getTerrainHeight(camX, camZ) + 2.8, camZ);
+                camera.lookAt(0, getTerrainHeight(0, -15) + 1.5, -15);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        function isPlayerInBush() {
+            for (const b of bushClusters) {
+                if (Math.hypot(state.playerPos.x - b.x, state.playerPos.z - b.z) < b.radius) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function applyCameraWithShake() {
+            camera.position.copy(state.playerPos);
+            if (state.cameraShake > 0) {
+                camera.position.x += (Math.random() - 0.5) * 0.14 * state.cameraShake;
+                camera.position.y += (Math.random() - 0.5) * 0.14 * state.cameraShake;
+            }
+            camera.rotation.y = state.yaw;
+            camera.rotation.x = state.pitch;
+        }
+
+        function updatePlayer(dt) {
+            if (state.cameraShake > 0) {
+                state.cameraShake = Math.max(0, state.cameraShake - dt);
+            }
+
+            if (state.isHidden) {
+                state.stamina = Math.min(100, state.stamina + 22 * dt);
+                applyCameraWithShake();
+                return;
+            }
+
+            let forward = state.moveInput.y;
+            let strafe = state.moveInput.x;
+
+            if (keys['KeyW'] || keys['ArrowUp']) forward += 1;
+            if (keys['KeyS'] || keys['ArrowDown']) forward -= 1;
+            if (keys['KeyD'] || keys['ArrowRight']) strafe += 1;
+            if (keys['KeyA'] || keys['ArrowLeft']) strafe -= 1;
+
+            const inputLen = Math.hypot(forward, strafe);
+            if (inputLen > 1) {
+                forward /= inputLen;
+                strafe /= inputLen;
+            }
+
+            const wantsSprint = state.isSprinting && !state.isCrouching && inputLen > 0.1 && state.stamina > 0;
+            if (wantsSprint) {
+                state.stamina = Math.max(0, state.stamina - 20 * dt);
+            } else {
+                state.stamina = Math.min(100, state.stamina + 16 * dt);
+            }
+
+            const speed = wantsSprint ? 6.4 : (state.isCrouching ? 2.1 : 3.7);
+
+            const sinY = Math.sin(state.yaw);
+            const cosY = Math.cos(state.yaw);
+
+            const moveX = (-sinY * forward + cosY * strafe) * speed * dt;
+            const moveZ = (-cosY * forward - sinY * strafe) * speed * dt;
+
+            let nextX = Math.max(-MAP_LIMIT, Math.min(MAP_LIMIT, state.playerPos.x + moveX));
+            let nextZ = Math.max(-MAP_LIMIT, Math.min(MAP_LIMIT, state.playerPos.z + moveZ));
+
+            for (const c of colliders) {
+                const dx = nextX - c.x;
+                const dz = nextZ - c.z;
+                const dist = Math.hypot(dx, dz);
+                const minDist = c.radius + 0.45;
+                if (dist < minDist && dist > 0.001) {
+                    const push = (minDist - dist) / dist;
+                    nextX += dx * push;
+                    nextZ += dz * push;
+                }
+            }
+
+            state.playerPos.x = nextX;
+            state.playerPos.z = nextZ;
+
+            const groundY = getTerrainHeight(nextX, nextZ);
+            const targetEyeHeight = state.isCrouching ? 0.95 : 1.65;
+
+            if (inputLen > 0.1) {
+                const freq = wantsSprint ? 13 : (state.isCrouching ? 5 : 8);
+                state.stepTimer += dt * freq;
+                const bob = Math.sin(state.stepTimer) * (state.isCrouching ? 0.03 : 0.07);
+                state.playerPos.y += ((groundY + targetEyeHeight + bob) - state.playerPos.y) * 0.35;
+
+                if (Math.sin(state.stepTimer) < -0.92 && !state.stepPlayed) {
+                    const mode = wantsSprint ? 'sprint' : (state.isCrouching ? 'crouch' : 'walk');
+                    audio.playFootstep(mode);
+                    state.stepPlayed = true;
+                } else if (Math.sin(state.stepTimer) > 0) {
+                    state.stepPlayed = false;
+                }
+            } else {
+                state.playerPos.y += ((groundY + targetEyeHeight) - state.playerPos.y) * 0.25;
+            }
+
+            applyCameraWithShake();
+
+            if (state.flashlightOn) {
+                state.battery = Math.max(0, state.battery - 0.85 * dt);
+                if (state.battery < 20 && state.battery > 0) {
+                    flashlight.intensity = Math.random() > 0.15 ? 2.4 : 0.45;
+                } else {
+                    flashlight.intensity = 2.8;
+                }
+
+                if (state.battery <= 0) {
+                    state.flashlightOn = false;
+                    flashlight.visible = false;
+                    showSubtitle("A lanterna apagou! Procure pilhas verdes pelos vales.", 3500);
+                }
+            }
+        }
+
+        function updateInteractions(dt) {
+            if (state.isHidden) {
+                btnInteract.style.display = 'flex';
+                btnInteract.innerHTML = '<span>SAIR</span><span style="font-size:0.8rem;">PORTA</span>';
+                return;
+            }
+
+            let closestItem = null;
+            let closestItemDist = 3.3;
+
+            for (const item of collectibles) {
+                if (item.collected) continue;
+                item.mesh.rotation.y += dt * 1.8;
+
+                const d = Math.hypot(state.playerPos.x - item.x, state.playerPos.z - item.z);
+                if (d < closestItemDist) {
+                    closestItemDist = d;
+                    closestItem = item;
+                }
+            }
+
+            state.nearbyItem = closestItem;
+            if (closestItem) {
+                btnInteract.style.display = 'flex';
+                btnInteract.innerHTML = closestItem.type === 'tape'
+                    ? '<span>PEGAR</span><span style="font-size:0.8rem;">FITA</span>'
+                    : '<span>PEGAR</span><span style="font-size:0.8rem;">PILHA</span>';
+                return;
+            }
+
+            let closestSpot = null;
+            let closestSpotDist = 3.2;
+
+            for (const spot of hidingSpots) {
+                const d = Math.hypot(state.playerPos.x - spot.x, state.playerPos.z - spot.z);
+                if (d < closestSpotDist) {
+                    closestSpotDist = d;
+                    closestSpot = spot;
+                }
+            }
+
+            state.nearbyHidingSpot = closestSpot;
+            if (closestSpot) {
+                btnInteract.style.display = 'flex';
+                btnInteract.innerHTML = '<span>ESCONDER</span><span style="font-size:0.75rem;">ENTRAR</span>';
+            } else {
+                btnInteract.style.display = 'none';
+            }
+        }
+
+        function updateStalkerAI(dt) {
+            // Enquanto a 1ª fita não for coletada, o monstro não existe no mapa
+            if (!state.monsterActive) {
+                staticOverlay.style.opacity = '0';
+                audio.setDangerLevel(0);
+                return;
+            }
+
+            const toPlayerX = state.playerPos.x - stalkerMesh.position.x;
+            const toPlayerZ = state.playerPos.z - stalkerMesh.position.z;
+            const distToPlayer = Math.hypot(toPlayerX, toPlayerZ);
+
+            // Batimentos cardíacos se estiver escondido e a criatura passar perto
+            if (state.isHidden && distToPlayer < 22) {
+                state.heartbeatTimer -= dt;
+                if (state.heartbeatTimer <= 0) {
+                    audio.playHeartbeat();
+                    state.heartbeatTimer = Math.max(0.45, distToPlayer / 18);
+                }
+            }
+
+            const inBush = isPlayerInBush();
+            let visualRange = 20;
+            if (state.flashlightOn) visualRange += 13;
+            if (state.isCrouching) visualRange *= 0.55;
+            if (inBush && state.isCrouching) visualRange *= 0.45;
+            if (state.isHidden) visualRange = 0;
+
+            const isMoving = Math.hypot(state.moveInput.x, state.moveInput.y) > 0.1 ||
+                             keys['KeyW'] || keys['KeyS'] || keys['KeyA'] || keys['KeyD'];
+            let hearingRange = 0;
+            if (!state.isHidden && isMoving) {
+                hearingRange = state.isSprinting ? 22 : (state.isCrouching ? 2.5 : 9);
+            }
+
+            const canSeePlayer = !state.isHidden && (distToPlayer < visualRange) && hasLineOfSight(stalkerMesh.position, state.playerPos);
+            const canHearPlayer = !state.isHidden && (distToPlayer < hearingRange);
+
+            if (canSeePlayer) {
+                if (state.aiState !== 'chase') {
+                    audio.playAlertSound();
+                    showSubtitle("ELE VIU VOCÊ! Corra para trás dos morros ou entre em um esconderijo!", 3000);
+                }
+                state.aiState = 'chase';
+                state.aiTarget.copy(state.playerPos);
+                state.aiLoseSightTimer = 4.2;
+            } else if (state.aiState === 'chase') {
+                state.aiLoseSightTimer -= dt;
+                if (state.aiLoseSightTimer <= 0) {
+                    state.aiState = 'investigate';
+                    state.aiSearchTimer = 5.0;
+                    showSubtitle("Você quebrou a visão dele... mantenha-se oculto!", 2800);
+                }
+            } else if (canHearPlayer && state.aiState === 'patrol') {
+                state.aiState = 'investigate';
+                state.aiTarget.copy(state.playerPos);
+                state.aiSearchTimer = 5.5;
+            }
+
+            let moveSpeed = 2.05;
+
+            if (state.aiState === 'patrol') {
+                moveSpeed = 2.05 + state.tapesCollected * 0.1;
+                const dx = state.aiTarget.x - stalkerMesh.position.x;
+                const dz = state.aiTarget.z - stalkerMesh.position.z;
+                const dTarget = Math.hypot(dx, dz);
+
+                if (dTarget < 3.0) {
+                    state.patrolIndex = (state.patrolIndex + 1) % landmarks.length;
+                    const nextLm = landmarks[state.patrolIndex];
+                    state.aiTarget.set(nextLm.x + (Math.random() - 0.5) * 8, 0, nextLm.z + (Math.random() - 0.5) * 8);
+                } else {
+                    stalkerMesh.position.x += (dx / dTarget) * moveSpeed * dt;
+                    stalkerMesh.position.z += (dz / dTarget) * moveSpeed * dt;
+                    stalkerMesh.lookAt(state.aiTarget.x, stalkerMesh.position.y, state.aiTarget.z);
+                }
+            } else if (state.aiState === 'investigate') {
+                moveSpeed = 2.95;
+                const dx = state.aiTarget.x - stalkerMesh.position.x;
+                const dz = state.aiTarget.z - stalkerMesh.position.z;
+                const dTarget = Math.hypot(dx, dz);
+
+                if (dTarget > 1.8) {
+                    stalkerMesh.position.x += (dx / dTarget) * moveSpeed * dt;
+                    stalkerMesh.position.z += (dz / dTarget) * moveSpeed * dt;
+                    stalkerMesh.lookAt(state.aiTarget.x, stalkerMesh.position.y, state.aiTarget.z);
+                } else {
+                    stalkerMesh.rotation.y += dt * 1.6;
+                }
+
+                state.aiSearchTimer -= dt;
+                if (state.aiSearchTimer <= 0) {
+                    state.aiState = 'patrol';
+                }
+            } else if (state.aiState === 'chase') {
+                moveSpeed = 4.75 + state.tapesCollected * 0.12;
+                const dx = state.aiTarget.x - stalkerMesh.position.x;
+                const dz = state.aiTarget.z - stalkerMesh.position.z;
+                const dTarget = Math.hypot(dx, dz);
+
+                if (dTarget > 0.2) {
+                    stalkerMesh.position.x += (dx / dTarget) * moveSpeed * dt;
+                    stalkerMesh.position.z += (dz / dTarget) * moveSpeed * dt;
+                    stalkerMesh.lookAt(state.aiTarget.x, stalkerMesh.position.y, state.aiTarget.z);
+                }
+            }
+
+            const monsterGroundY = getTerrainHeight(stalkerMesh.position.x, stalkerMesh.position.z);
+            stalkerMesh.position.y = monsterGroundY + Math.abs(Math.sin(performance.now() * 0.007)) * 0.1;
+
+            const dangerFactor = Math.max(0, Math.min(1, 1 - (distToPlayer - 3) / 24));
+            staticOverlay.style.opacity = (dangerFactor * 0.38).toFixed(2);
+            audio.setDangerLevel(dangerFactor);
+
+            state.mimicTimer -= dt;
+            if (state.mimicTimer <= 0) {
+                state.mimicTimer = 16 + Math.random() * 14;
+                if (distToPlayer < 45 && state.aiState === 'patrol') {
+                    audio.playMimicWhisper();
+                    const whispers = [
+                        "Uma voz distante ecoa no vale chamando por ajuda...",
+                        "Galhos estalam pesados atrás da encosta...",
+                        "O rádio chia com uma interferência estranha..."
+                    ];
+                    showSubtitle(whispers[Math.floor(Math.random() * whispers.length)], 3200);
+                }
+            }
+
+            if (!state.isHidden && distToPlayer < 1.55) {
+                triggerGameOver();
+            }
+        }
+
+        function setEyeVisual(mode, color) {
+            eyeOutline.setAttribute('stroke', color);
+            eyePupil.setAttribute('fill', color);
+            eyeClosedLine.setAttribute('stroke', color);
+
+            if (mode === 'closed') {
+                eyeOutline.style.display = 'none';
+                eyePupil.style.display = 'none';
+                eyeClosedLine.style.display = 'block';
+            } else {
+                eyeOutline.style.display = 'block';
+                eyePupil.style.display = 'block';
+                eyeClosedLine.style.display = 'none';
+                eyePupil.setAttribute('r', mode === 'wide' ? '5.2' : '3.6');
+            }
+        }
+
+        function updateHUD() {
+            const batPct = Math.ceil(state.battery);
+            batteryTextEl.textContent = batPct + '%';
+            batteryFillEl.style.width = batPct + '%';
+            batteryFillEl.style.background = batPct < 25 ? '#d93838' : '#d4af37';
+
+            staminaFillEl.style.width = Math.ceil(state.stamina) + '%';
+
+            if (!state.monsterActive) {
+                stealthStatusText.textContent = "TRILHA SILENCIOSA";
+                stealthStatusText.style.color = "#98b897";
+                setEyeVisual('closed', '#98b897');
+            } else if (state.isHidden) {
+                stealthStatusText.textContent = "ESCONDIDO (SEGURO)";
+                stealthStatusText.style.color = "#6ec97a";
+                setEyeVisual('closed', '#6ec97a');
+            } else if (state.aiState === 'chase') {
+                stealthStatusText.textContent = "PERSEGUIDO! QUEBRE A VISÃO!";
+                stealthStatusText.style.color = "#ff4545";
+                setEyeVisual('wide', '#ff4545');
+            } else if (state.aiState === 'investigate') {
+                stealthStatusText.textContent = "ELE ESTÁ PROCURANDO...";
+                stealthStatusText.style.color = "#e6b83a";
+                setEyeVisual('normal', '#e6b83a');
+            } else if (state.isCrouching && isPlayerInBush()) {
+                stealthStatusText.textContent = "CAMUFLADO NOS ARBUSTOS";
+                stealthStatusText.style.color = "#8ab889";
+                setEyeVisual('closed', '#8ab889');
+            } else if (state.isCrouching) {
+                stealthStatusText.textContent = "AGACHADO (SILENCIOSO)";
+                stealthStatusText.style.color = "#98b897";
+                setEyeVisual('normal', '#98b897');
+            } else {
+                stealthStatusText.textContent = "NÃO DETECTADO";
+                stealthStatusText.style.color = "#b8c4b7";
+                setEyeVisual('normal', '#b8c4b7');
+            }
+        }
+
+        window.onload = function() {
+            animate(performance.now());
+        };
+    </script>
+</body>
+</html>
